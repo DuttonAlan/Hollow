@@ -1,3 +1,4 @@
+using Hollow.Server.Attachments;
 using Hollow.Server.Auth;
 using Hollow.Server.Data;
 using Hollow.Server.Data.Entities;
@@ -163,14 +164,22 @@ public static class GroupEndpoints
 
     /// <summary>
     /// Removes a member (owner only) or, with the caller's own ID, leaves the group. If the owner leaves, the
-    /// longest-standing member becomes the owner. If nobody is left, the group and its messages are deleted.
+    /// longest-standing member becomes the owner. If nobody is left, the group, its messages and their files
+    /// are deleted.
     /// </summary>
     private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> RemoveMemberAsync(
-        Guid id, Guid memberId, HttpContext http, HollowDbContext db, ConnectionRegistry gateway, CancellationToken ct)
+        Guid id,
+        Guid memberId,
+        HttpContext http,
+        HollowDbContext db,
+        ConnectionRegistry gateway,
+        AttachmentCleaner cleaner,
+        CancellationToken ct)
     {
         var userId = http.User.GetUserId();
         List<Guid> remaining;
         bool ownerChanged;
+        List<Guid> orphanedAttachments = [];
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             var conversation = await db.LockConversationAsync(id, ct);
@@ -211,6 +220,10 @@ public static class GroupEndpoints
             }
             else if (remaining.Count == 0)
             {
+                orphanedAttachments = await db.Attachments
+                    .Where(a => a.Message!.ConversationId == id)
+                    .Select(a => a.Id)
+                    .ToListAsync(ct);
                 db.Conversations.Remove(conversation);
             }
 
@@ -227,6 +240,7 @@ public static class GroupEndpoints
             await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, id, remaining);
         }
 
+        await cleaner.DeleteAsync(orphanedAttachments);
         return TypedResults.NoContent();
     }
 

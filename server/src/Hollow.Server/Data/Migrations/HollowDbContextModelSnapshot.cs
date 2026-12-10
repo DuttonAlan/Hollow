@@ -45,9 +45,17 @@ namespace Hollow.Server.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("file_name");
 
-                    b.Property<Guid>("MessageId")
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<Guid?>("MessageId")
                         .HasColumnType("uuid")
                         .HasColumnName("message_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
 
                     b.Property<long>("SizeBytes")
                         .HasColumnType("bigint")
@@ -59,11 +67,22 @@ namespace Hollow.Server.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("storage_key");
 
+                    b.Property<Guid>("UploaderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploader_id");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
                     b.HasKey("Id")
                         .HasName("pk_attachments");
 
                     b.HasIndex("MessageId")
                         .HasDatabaseName("ix_attachments_message_id");
+
+                    b.HasIndex("UploaderId")
+                        .HasDatabaseName("ix_attachments_uploader_id");
 
                     b.ToTable("attachments", (string)null);
                 });
@@ -330,11 +349,19 @@ namespace Hollow.Server.Data.Migrations
                     b.HasOne("Hollow.Server.Data.Entities.Message", "Message")
                         .WithMany("Attachments")
                         .HasForeignKey("MessageId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
+                        .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_attachments_messages_message_id");
 
+                    b.HasOne("Hollow.Server.Data.Entities.User", "Uploader")
+                        .WithMany()
+                        .HasForeignKey("UploaderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_attachments_users_uploader_id");
+
                     b.Navigation("Message");
+
+                    b.Navigation("Uploader");
                 });
 
             modelBuilder.Entity("Hollow.Server.Data.Entities.Conversation", b =>

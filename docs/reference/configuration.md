@@ -27,6 +27,16 @@ In environment variables, `__` separates nested keys: `Auth:SigningKey` becomes 
 | `Auth:RefreshTokenDays` | `30` | Refresh token lifetime |
 | `Auth:RateLimitPerMinute` | `30` | Requests per minute and client IP to `/auth/*` |
 
+### Attachments
+
+| Setting | Default | Description |
+|---|---|---|
+| `Attachments:Path` | `storage`; in the Docker image `/data` | Folder for uploaded files. Relative paths start at the server's content root. The server creates it and must be able to write to it |
+| `Attachments:MaxFileBytes` | `26214400` (25 MB) | Largest accepted file; sent to clients in `ready`. A reverse proxy in front of the server needs to allow requests slightly larger than this |
+| `Attachments:UnsentLifetimeHours` | `24` | Uploads that no message uses are deleted after this time |
+
+The folder belongs to the database: back up and restore both together. Download links are signed with a key derived from `Auth:SigningKey`.
+
 ### Gateway
 
 | Setting | Default | Description |
@@ -48,7 +58,7 @@ Logs go to stdout as JSON, or as single-line text in Development. Levels are set
 
 ## Development stack
 
-`deploy/compose.dev.yaml` reads these from `deploy/.env`:
+The server container (`--profile server`) keeps uploaded files in the `server-data` volume. `deploy/compose.dev.yaml` reads these from `deploy/.env`:
 
 | Variable | Default | Description |
 |---|---|---|

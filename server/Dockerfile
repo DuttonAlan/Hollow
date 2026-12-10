@@ -15,7 +15,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-
 WORKDIR /app
 COPY --from=build /app .
 
+# Uploaded files. Mount a volume here to keep them.
+RUN mkdir /data && chown $APP_UID /data
+VOLUME /data
+
 ENV ASPNETCORE_HTTP_PORTS=8080
+ENV Attachments__Path=/data
 EXPOSE 8080
 USER $APP_UID
 

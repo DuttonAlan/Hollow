@@ -1,4 +1,5 @@
 using Hollow.Server.Api;
+using Hollow.Server.Attachments;
 using Hollow.Server.Auth;
 using Hollow.Server.Data;
 using Hollow.Server.Data.Entities;
@@ -11,7 +12,7 @@ namespace Hollow.Server.Conversations;
 
 public sealed record CreateDirectRequest(Guid UserId);
 
-public sealed record SendMessageRequest(string? Content, string? Nonce);
+public sealed record SendMessageRequest(string? Content, string? Nonce, IReadOnlyList<Guid>? AttachmentIds = null);
 
 public sealed record MarkReadRequest(Guid MessageId);
 
@@ -114,7 +115,7 @@ public static class ConversationEndpoints
         var newestFirst = await query
             .OrderByDescending(m => m.Id)
             .Take(take + 1)
-            .Select(m => new MessageDto(m.Id, m.ConversationId, m.AuthorId, m.Content, m.CreatedAt, m.EditedAt, null))
+            .Select(MessageDto.Projection)
             .ToListAsync(ct);
 
         var hasMore = newestFirst.Count > take;
@@ -141,10 +142,16 @@ public static class ConversationEndpoints
         }
 
         var content = (request.Content ?? "").Trim();
+        var attachmentIds = (request.AttachmentIds ?? []).Distinct().ToList();
         var errors = new Dictionary<string, string[]>();
-        if (MessageEndpoints.ContentError(content) is { } contentError)
+        if (MessageEndpoints.ContentError(content, hasAttachments: attachmentIds.Count > 0) is { } contentError)
         {
             errors["content"] = [contentError];
+        }
+
+        if (attachmentIds.Count > MessageEndpoints.MaxAttachments)
+        {
+            errors["attachmentIds"] = [$"Use at most {MessageEndpoints.MaxAttachments} files."];
         }
 
         if (request.Nonce?.Length > MaxNonceLength)
@@ -163,6 +170,14 @@ public static class ConversationEndpoints
         {
             db.Messages.Add(message);
             await db.SaveChangesAsync(ct);
+            if (!await db.AttachToMessageAsync(attachmentIds, message.Id, userId, ct))
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["attachmentIds"] = ["Some of these files don't exist or were sent already."],
+                });
+            }
+
             await db.Conversations
                 .Where(c => c.Id == id)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastActivityAt, message.CreatedAt), ct);
@@ -170,8 +185,10 @@ public static class ConversationEndpoints
             await transaction.CommitAsync(ct);
         }
 
-        var dto = new MessageDto(message.Id, id, userId, message.Content, message.CreatedAt, Nonce: request.Nonce);
-        var memberIds = await db.MemberIdsAsync(id, ct);
+        // From here on nothing is cancellable: the message is saved, so members must hear about it.
+        var attachments = attachmentIds.Count > 0 ? await db.AttachmentsOfAsync(message.Id, CancellationToken.None) : [];
+        var dto = new MessageDto(message.Id, id, userId, message.Content, attachments, message.CreatedAt, Nonce: request.Nonce);
+        var memberIds = await db.MemberIdsAsync(id, CancellationToken.None);
         await gateway.SendToUsersAsync(memberIds, GatewayEnvelope.Create(GatewayEvents.MessageCreated, dto), CancellationToken.None);
 
         return TypedResults.Created($"/conversations/{id}/messages/{message.Id}", dto);

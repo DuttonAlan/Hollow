@@ -46,7 +46,7 @@ public static class GatewayEvents
 
 public sealed record HelloData(Guid ConnectionId, int HeartbeatIntervalMs);
 
-public sealed record ReadyData(CurrentUserDto User, IReadOnlyList<ConversationDto> Conversations);
+public sealed record ReadyData(CurrentUserDto User, IReadOnlyList<ConversationDto> Conversations, long MaxAttachmentBytes);
 
 public sealed record MemberAddedData(Guid ConversationId, UserDto Member);
 

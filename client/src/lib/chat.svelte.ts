@@ -4,6 +4,7 @@ import { errorMessage } from "#lib/api.ts";
 import { gateway } from "#lib/gateway.svelte.ts";
 import { session } from "#lib/session.svelte.ts";
 import type {
+  Attachment,
   Conversation,
   MemberAddedData,
   MemberRemovedData,
@@ -38,6 +39,8 @@ class Chat {
   threads: Record<string, Thread> = $state({});
   /** True once the conversation list has arrived from the server. */
   loaded = $state(false);
+  /** Largest file the server accepts, known once connected. */
+  maxAttachmentBytes = $state(Infinity);
   /** Everyone seen as a member or author, so messages keep their author's name after they leave a group. */
   users: Record<string, User> = $state({});
 
@@ -197,7 +200,8 @@ class Chat {
     }
   }
 
-  send(conversationId: string, content: string) {
+  /** The attachments are uploaded already. */
+  send(conversationId: string, content: string, attachments: Attachment[] = []) {
     const user = session.user;
     if (!user) return;
     const nonce = crypto.randomUUID();
@@ -206,6 +210,7 @@ class Chat {
       conversationId,
       authorId: user.id,
       content,
+      attachments,
       createdAt: new Date().toISOString(),
       editedAt: null,
       nonce,
@@ -245,12 +250,13 @@ class Chat {
   }
 
   async #post(conversationId: string, nonce: string) {
-    const content = this.#pending(conversationId, nonce)?.content;
-    if (content === undefined) return;
+    const pending = this.#pending(conversationId, nonce);
+    if (!pending) return;
+    const { content, attachments } = pending;
     try {
       const message = await session.api<Message>(`/conversations/${conversationId}/messages`, {
         method: "POST",
-        body: { content, nonce },
+        body: { content, nonce, attachmentIds: attachments.map((a) => a.id) },
       });
       this.#receive(message);
     } catch (e) {
@@ -262,6 +268,7 @@ class Chat {
 
   #onReady(data: ReadyData) {
     session.user = data.user;
+    this.maxAttachmentBytes = data.maxAttachmentBytes;
     this.#setConversations(data.conversations);
     this.loaded = true;
     // Catch up on anything missed while disconnected.

@@ -48,7 +48,7 @@ The server listens on `http://localhost:5080` and applies database migrations on
 
 - `GET /health`: is the process up
 - `GET /health/ready`: can it reach the database
-- `/auth`, `/users`, `/invites`, `/conversations`, `/messages`: HTTP API, and `/ws`: WebSocket gateway, see the [protocol reference](docs/reference/protocol.md)
+- `/auth`, `/users`, `/invites`, `/conversations`, `/messages`, `/attachments`: HTTP API, and `/ws`: WebSocket gateway, see the [protocol reference](docs/reference/protocol.md)
 
 On a server without accounts, the log shows a bootstrap invite code:
 
@@ -57,6 +57,8 @@ warn: Hollow.Server.Invites.BootstrapInvite[…] No accounts yet. Register the f
 ```
 
 Register with it in the client to become the admin, then create invites for friends under **Settings → Invites**. Each code works once.
+
+Uploaded files are stored in `server/src/Hollow.Server/storage/`, see [`Attachments:Path`](docs/reference/configuration.md#attachments).
 
 To run the server in Docker instead, add `--profile server` to the compose command in step 1.
 
@@ -85,7 +87,7 @@ The documentation is in [docs/](docs/README.md):
 
 - **How-to guides**: [use a different Postgres port](docs/how-to/use-a-different-postgres-port.md), [add a database migration](docs/how-to/add-a-database-migration.md), [test a call between two machines](docs/how-to/test-a-call-between-two-machines.md)
 - **Reference**: [protocol](docs/reference/protocol.md), [configuration](docs/reference/configuration.md)
-- **Explanation**: [sessions and tokens](docs/explanation/sessions-and-tokens.md), [time-ordered IDs](docs/explanation/time-ordered-ids.md)
+- **Explanation**: [sessions and tokens](docs/explanation/sessions-and-tokens.md), [time-ordered IDs](docs/explanation/time-ordered-ids.md), [files and images](docs/explanation/files-and-images.md)
 
 ## License
 

@@ -1,6 +1,8 @@
 <script lang="ts">
   import Sidebar from "#lib/components/Sidebar.svelte";
   import { chat } from "#lib/chat.svelte.ts";
+  import { clearThumbnails } from "#lib/media.ts";
+  import { uploads } from "#lib/uploads.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { gatewayUrl, settings } from "#lib/settings.svelte.ts";
@@ -13,6 +15,8 @@
     return () => {
       gateway.stop();
       chat.reset();
+      uploads.reset();
+      clearThumbnails();
     };
   });
 </script>

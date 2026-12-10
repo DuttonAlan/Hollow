@@ -6,5 +6,7 @@
   <string>Hollow needs your microphone for voice calls.</string>
   <key>NSCameraUsageDescription</key>
   <string>Hollow needs camera access for video and screen sharing.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Hollow saves files from chats in your Downloads folder.</string>
 </dict>
 </plist>

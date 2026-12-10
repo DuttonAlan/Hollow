@@ -5,6 +5,7 @@
   import Icon from "#lib/components/Icon.svelte";
   import MessageList from "#lib/components/MessageList.svelte";
   import { chat } from "#lib/chat.svelte.ts";
+  import { filesIn, uploads } from "#lib/uploads.svelte.ts";
 
   const conversation = $derived(chat.get(page.params.id ?? ""));
   let showDetails = $state(false);
@@ -14,27 +15,74 @@
   $effect(() => {
     if (!conversation) showDetails = false;
   });
+
+  let dragging = $state(false);
+  let dragEnd: ReturnType<typeof setTimeout> | undefined;
+
+  // `dragover` repeats while files are held over the chat. Webviews don't reliably report where a drag leaves to,
+  // so the hint goes away once the event stops coming.
+  function ondragover(e: DragEvent) {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    dragging = true;
+    clearTimeout(dragEnd);
+    dragEnd = setTimeout(() => (dragging = false), 500);
+  }
+
+  function ondrop(e: DragEvent) {
+    e.preventDefault();
+    clearTimeout(dragEnd);
+    dragging = false;
+    if (conversation) uploads.add(conversation.id, filesIn(e.dataTransfer));
+  }
 </script>
 
 {#if conversation}
-  <header>
-    <h1>{chat.title(conversation)}</h1>
-    {#if conversation.kind === "direct" && partner}<span>@{partner.username}</span>{/if}
-    {#if conversation.kind === "group"}
-      <span>{conversation.members.length} {conversation.members.length === 1 ? "member" : "members"}</span>
-      <button onclick={() => (showDetails = true)} aria-label="Members" title="Members"><Icon name="members" /></button>
-    {/if}
-  </header>
-  {#key conversation.id}
-    <MessageList {conversation} />
-    {#if conversation.kind === "group"}<GroupDetails bind:open={showDetails} {conversation} />{/if}
-    <Composer conversationId={conversation.id} placeholder="Message {chat.title(conversation)}" />
-  {/key}
+  <!-- The button in the composer does the same for keyboards. -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="conversation" {ondragover} {ondrop}>
+    <header>
+      <h1>{chat.title(conversation)}</h1>
+      {#if conversation.kind === "direct" && partner}<span>@{partner.username}</span>{/if}
+      {#if conversation.kind === "group"}
+        <span>{conversation.members.length} {conversation.members.length === 1 ? "member" : "members"}</span>
+        <button onclick={() => (showDetails = true)} aria-label="Members" title="Members"><Icon name="members" /></button>
+      {/if}
+    </header>
+    {#key conversation.id}
+      <MessageList {conversation} />
+      {#if conversation.kind === "group"}<GroupDetails bind:open={showDetails} {conversation} />{/if}
+      <Composer conversationId={conversation.id} placeholder="Message {chat.title(conversation)}" />
+    {/key}
+    {#if dragging}<div class="drop">Drop files to add them to your message</div>{/if}
+  </div>
 {:else if chat.loaded}
   <p class="missing">This conversation doesn't exist or you're not a member.</p>
 {/if}
 
 <style>
+  .conversation {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .drop {
+    position: absolute;
+    inset: var(--space-8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--surface) 90%, transparent);
+    font-weight: 500;
+    pointer-events: none;
+  }
+
   header {
     display: flex;
     align-items: center;

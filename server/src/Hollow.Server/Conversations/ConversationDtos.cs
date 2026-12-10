@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Hollow.Server.Attachments;
 using Hollow.Server.Data.Entities;
 using Hollow.Server.Users;
 
@@ -9,9 +10,28 @@ public sealed record MessageDto(
     Guid ConversationId,
     Guid AuthorId,
     string Content,
+    IReadOnlyList<AttachmentDto> Attachments,
     DateTimeOffset CreatedAt,
     DateTimeOffset? EditedAt = null,
-    string? Nonce = null);
+    string? Nonce = null)
+{
+    /// <summary>
+    /// EF projection, translated to SQL. <see cref="ConversationDto.Projection"/> repeats it, as EF can't nest one
+    /// projection in another.
+    /// </summary>
+    public static readonly Expression<Func<Message, MessageDto>> Projection = m => new MessageDto(
+        m.Id,
+        m.ConversationId,
+        m.AuthorId,
+        m.Content,
+        m.Attachments
+            .OrderBy(a => a.Position)
+            .Select(a => new AttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Width, a.Height))
+            .ToList(),
+        m.CreatedAt,
+        m.EditedAt,
+        null);
+}
 
 /// <summary>
 /// A conversation as one of its members sees it: <see cref="UnreadCount"/> differs per member.
@@ -41,7 +61,18 @@ public sealed record ConversationDto(
             .ToList(),
         me.Conversation.Messages
             .OrderByDescending(m => m.Id)
-            .Select(m => new MessageDto(m.Id, m.ConversationId, m.AuthorId, m.Content, m.CreatedAt, m.EditedAt, null))
+            .Select(m => new MessageDto(
+                m.Id,
+                m.ConversationId,
+                m.AuthorId,
+                m.Content,
+                m.Attachments
+                    .OrderBy(a => a.Position)
+                    .Select(a => new AttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Width, a.Height))
+                    .ToList(),
+                m.CreatedAt,
+                m.EditedAt,
+                null))
             .FirstOrDefault(),
         me.Conversation.LastActivityAt,
         // Comparing with the empty ID instead of checking for null keeps this a range scan on (conversation_id, id).

@@ -4,11 +4,14 @@
   import { formatFullTime, formatMessageTime } from "#lib/format.ts";
   import { renderMarkdown } from "#lib/markdown.ts";
   import { session } from "#lib/session.svelte.ts";
-  import type { Conversation } from "#lib/types.ts";
+  import { isImage, type Conversation, type ImageAttachment } from "#lib/types.ts";
+  import AttachmentImage from "./AttachmentImage.svelte";
   import Avatar from "./Avatar.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import ContextMenu from "./ContextMenu.svelte";
+  import FileCard from "./FileCard.svelte";
   import Icon from "./Icon.svelte";
+  import Lightbox from "./Lightbox.svelte";
   import MessageEditor from "./MessageEditor.svelte";
 
   let { conversation }: { conversation: Conversation } = $props();
@@ -26,6 +29,7 @@
   let editingId = $state<string | null>(null);
   let deleting = $state<ChatMessage | null>(null);
   let confirmingDelete = $state(false);
+  let viewing = $state<ImageAttachment | null>(null);
 
   const thread = $derived(chat.threads[conversation.id]);
 
@@ -155,11 +159,23 @@
               {#if editingId === message.id}
                 <MessageEditor {message} onclose={() => (editingId = null)} />
               {:else}
-                <div class="markdown">{@html renderMarkdown(message.content)}</div>
+                {#if message.content}
+                  <div class="markdown">{@html renderMarkdown(message.content)}</div>
+                {/if}
                 {#if message.editedAt}
                   <span class="edited" title="Edited {formatFullTime(message.editedAt)}">edited</span>
                 {/if}
               {/if}
+              {#if message.attachments.some(isImage)}
+                <div class="images">
+                  {#each message.attachments.filter(isImage) as image (image.id)}
+                    <AttachmentImage {image} onopen={() => (viewing = image)} />
+                  {/each}
+                </div>
+              {/if}
+              {#each message.attachments.filter((a) => !isImage(a)) as file (file.id)}
+                <div class="file"><FileCard {file} /></div>
+              {/each}
               {#if canChange(message)}
                 <button
                   class="more"
@@ -202,6 +218,10 @@
       },
     ]}
   />
+{/if}
+
+{#if viewing}
+  <Lightbox image={viewing} onclose={() => (viewing = null)} />
 {/if}
 
 <ConfirmDialog
@@ -290,6 +310,18 @@
   .message {
     position: relative;
     overflow-wrap: anywhere;
+  }
+
+  .images {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-8);
+  }
+
+  .images,
+  .file {
+    padding: var(--space-4) 0;
   }
 
   .edited {

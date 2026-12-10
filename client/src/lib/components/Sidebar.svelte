@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { chat } from "#lib/chat.svelte.ts";
-  import { formatShortTime } from "#lib/format.ts";
+  import { formatShortTime, summarizeAttachments } from "#lib/format.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { settings } from "#lib/settings.svelte.ts";
@@ -44,7 +44,7 @@
         ? `${conversation.members.length} members`
         : `@${chat.partner(conversation)?.username ?? ""}`;
     }
-    const text = last.content.replace(/\s+/g, " ");
+    const text = last.content.replace(/\s+/g, " ") || summarizeAttachments(last.attachments);
     if (last.authorId === session.user?.id) return `You: ${text}`;
     const author = conversation.kind === "group" && chat.users[last.authorId]?.displayName;
     return author ? `${author}: ${text}` : text;

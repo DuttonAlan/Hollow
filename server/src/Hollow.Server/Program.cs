@@ -1,4 +1,5 @@
 using Hollow.Server.Api;
+using Hollow.Server.Attachments;
 using Hollow.Server.Auth;
 using Hollow.Server.Conversations;
 using Hollow.Server.Data;
@@ -13,6 +14,7 @@ builder.Services.AddHollowDatabase(builder.Configuration);
 builder.Services.AddHollowHealthChecks();
 builder.Services.AddGateway(builder.Configuration);
 builder.Services.AddHollowAuth(builder.Configuration);
+builder.Services.AddAttachments(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o => HollowJson.Configure(o.SerializerOptions));
 
@@ -38,6 +40,7 @@ app.MapUserEndpoints();
 app.MapConversationEndpoints();
 app.MapGroupEndpoints();
 app.MapMessageEndpoints();
+app.MapAttachmentEndpoints();
 
 await app.RunAsync();
 

@@ -32,9 +32,17 @@
     if (isTauri()) void openUrl(link.href);
     else window.open(link.href, "_blank", "noopener");
   }
+
+  // A file dropped where nothing takes it would otherwise open in place of the app.
+  function refuseFiles(e: DragEvent) {
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  }
 </script>
 
 <svelte:document onclick={openExternal} />
+<svelte:window ondragover={refuseFiles} ondrop={refuseFiles} />
 
 {#if session.status === "loading"}
   <div class="splash"></div>

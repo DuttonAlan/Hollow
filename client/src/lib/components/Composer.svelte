@@ -1,6 +1,8 @@
 <script lang="ts">
   import { chat } from "#lib/chat.svelte.ts";
+  import { filesIn, uploads } from "#lib/uploads.svelte.ts";
   import Icon from "./Icon.svelte";
+  import UploadTray from "./UploadTray.svelte";
 
   let { conversationId, placeholder }: { conversationId: string; placeholder: string } = $props();
 
@@ -9,8 +11,11 @@
 
   let text = $state("");
   let field: HTMLTextAreaElement;
+  let picker: HTMLInputElement;
 
-  const canSend = $derived(text.trim().length > 0 && text.length <= MAX_LENGTH);
+  const files = $derived(uploads.list(conversationId));
+  const uploaded = $derived(files.every((f) => f.status === "done"));
+  const canSend = $derived((text.trim().length > 0 || files.length > 0) && uploaded && text.length <= MAX_LENGTH);
 
   // Grow with the text up to a limit, then scroll.
   $effect(() => {
@@ -26,7 +31,7 @@
 
   function send() {
     if (!canSend) return;
-    chat.send(conversationId, text.trim());
+    chat.send(conversationId, text.trim(), uploads.take(conversationId));
     text = "";
   }
 
@@ -37,7 +42,30 @@
       send();
     }
   }
+
+  /** Wherever the focus is, so a screenshot can be pasted right after clicking on a message. */
+  function onpaste(e: ClipboardEvent) {
+    const inOtherField = e.target instanceof Element && e.target !== field && e.target.closest("input, textarea");
+    if (inOtherField || document.querySelector("dialog[open]")) return;
+    // Office apps add a picture of the copied text. The text is what's meant then.
+    const types = e.clipboardData?.types ?? [];
+    if (types.includes("text/plain") && types.includes("text/html")) return;
+    const pasted = filesIn(e.clipboardData);
+    if (pasted.length === 0) return;
+    e.preventDefault();
+    uploads.add(conversationId, pasted);
+    field.focus();
+  }
+
+  function onpick() {
+    uploads.add(conversationId, [...(picker.files ?? [])]);
+    // Picking the same file again counts as a change only if the field is empty.
+    picker.value = "";
+    field.focus();
+  }
 </script>
+
+<svelte:window {onpaste} />
 
 <form
   class="composer"
@@ -46,23 +74,33 @@
     send();
   }}
 >
-  <textarea bind:this={field} bind:value={text} {onkeydown} {placeholder} rows="1" maxlength={MAX_LENGTH} aria-label="Message"
-  ></textarea>
-  <button type="submit" class="send" disabled={!canSend} aria-label="Send" title="Send (Enter)">
-    <Icon name="send" />
-  </button>
+  <UploadTray {conversationId} />
+  <div class="row">
+    <input bind:this={picker} type="file" multiple hidden onchange={onpick} />
+    <button type="button" class="attach" onclick={() => picker.click()} aria-label="Attach files" title="Attach files">
+      <Icon name="attach" />
+    </button>
+    <textarea bind:this={field} bind:value={text} {onkeydown} {placeholder} rows="1" maxlength={MAX_LENGTH} aria-label="Message"
+    ></textarea>
+    <button type="submit" class="send" disabled={!canSend} aria-label="Send" title={uploaded ? "Send (Enter)" : "Wait until all files are uploaded"}>
+      <Icon name="send" />
+    </button>
+  </div>
 </form>
 
 <style>
   .composer {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--space-8);
     margin: 0 var(--space-24) var(--space-24);
-    padding: var(--space-4) var(--space-4) var(--space-4) var(--space-16);
+    padding: var(--space-4);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: var(--surface-2);
+  }
+
+  .row {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-8);
   }
 
   .composer:focus-within {
@@ -86,6 +124,7 @@
     color: var(--text-2);
   }
 
+  .attach,
   .send {
     display: inline-flex;
     align-items: center;
@@ -95,9 +134,17 @@
     padding: 0;
     border: none;
     background: none;
+  }
+
+  .attach {
+    color: var(--text-2);
+  }
+
+  .send {
     color: var(--accent);
   }
 
+  .attach:hover,
   .send:hover:not(:disabled) {
     background: var(--hover);
   }

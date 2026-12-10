@@ -1,3 +1,6 @@
+import { isImage, type Attachment } from "#lib/types.ts";
+
+
 const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const date = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 const dateWithYear = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
@@ -35,4 +38,25 @@ export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const letters = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : [parts[0] ?? "?"];
   return letters.map((p) => [...p][0]?.toUpperCase() ?? "").join("").slice(0, 2) || "?";
+}
+
+/** "640 B", "12 KB", "3.4 MB". */
+export function formatBytes(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  const digits = unit >= 2 && value < 100 ? 1 : 0;
+  return `${Number(value.toFixed(digits)).toLocaleString()} ${units[unit]}`;
+}
+
+/** What to call the files of a message without text: the name of a single file, otherwise how many there are. */
+export function summarizeAttachments(attachments: Attachment[]): string {
+  if (attachments.length === 0) return "";
+  const images = attachments.every(isImage);
+  if (attachments.length === 1) return images ? "Image" : attachments[0].fileName;
+  return `${attachments.length} ${images ? "images" : "files"}`;
 }

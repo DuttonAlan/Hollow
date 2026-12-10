@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Net.WebSockets;
 using System.Text.Json;
+using Hollow.Server.Attachments;
 using Hollow.Server.Conversations;
 using Hollow.Server.Data;
 using Hollow.Server.Users;
@@ -16,6 +17,7 @@ public sealed partial class GatewayHandler(
     ConnectionRegistry registry,
     IServiceScopeFactory scopes,
     IOptions<GatewayOptions> options,
+    IOptions<AttachmentOptions> attachmentOptions,
     ILogger<GatewayHandler> logger)
 {
     public async Task RunAsync(WebSocket socket, Guid userId, CancellationToken ct)
@@ -57,7 +59,8 @@ public sealed partial class GatewayHandler(
         var db = scope.ServiceProvider.GetRequiredService<HollowDbContext>();
 
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
-        return user is null ? null : new ReadyData(CurrentUserDto.From(user), await db.ListForUserAsync(userId, ct));
+        return user is null ? null : new ReadyData(
+            CurrentUserDto.From(user), await db.ListForUserAsync(userId, ct), attachmentOptions.Value.MaxFileBytes);
     }
 
     private async Task ReceiveLoopAsync(GatewayConnection connection, CancellationToken ct)
