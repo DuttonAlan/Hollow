@@ -1,0 +1,55 @@
+/*
+ * Appearances: each one sets the colour roles below, and components use only these roles, never raw colours.
+ * <html data-appearance="…"> picks the set; dark is the default.
+ *
+ * The values follow Authora's Branding (BrandingPalette.cs): the Neutral tone with the Green accent preset #15803d.
+ * As there, the light accent is the preset itself, the dark accent is lightened until it reaches 7:1 on --surface,
+ * and --ok, --warn and --bad only ever mean a state (online, away, failed), never "clickable".
+ * Contrast ratios are WCAG 2 against the surface named.
+ */
+
+:root,
+[data-appearance="dark"] {
+  color-scheme: dark;
+  --bg: #111111; /* window and sidebar */
+  --surface: #1a1a1a; /* content: chat, settings */
+  --surface-2: #212121; /* inputs, cards, selected rows */
+  --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --text: #e8e8e8; /* 14.2:1 on --surface */
+  --text-2: #a8a8a8; /* 7.3:1 on --surface */
+  --line: #2d2d2d;
+  --line-strong: #3e3e3e;
+  --accent: #73b38b; /* 7.1:1 on --surface */
+  --accent-hover: #88be9c;
+  --accent-soft: #192e21;
+  --on-accent: #111111; /* 7.7:1 on --accent */
+  --ok: #6ee0cf;
+  --ok-soft: #14302d;
+  --warn: #f3bd6a;
+  --warn-soft: #352812;
+  --bad: #ff9b91;
+  --bad-soft: #3a1c1c;
+  --on-bad: #111111;
+}
+
+[data-appearance="light"] {
+  color-scheme: light;
+  --bg: #f7f7f7;
+  --surface: #ffffff;
+  --surface-2: #f1f1f1;
+  --text: #1b1b1b; /* 17.2:1 on --surface */
+  --text-2: #5f5f5f; /* 6.4:1 on --surface */
+  --line: #e3e3e3;
+  --line-strong: #cfcfcf;
+  --accent: #15803d; /* 5.0:1 on --surface */
+  --accent-hover: #126d34;
+  --accent-soft: #e3f0e8;
+  --on-accent: #ffffff; /* 5.0:1 on --accent */
+  --ok: #0d6b63;
+  --ok-soft: #e3f3f0;
+  --warn: #94540a;
+  --warn-soft: #fcf1de;
+  --bad: #b42318;
+  --bad-soft: #fdecea;
+  --on-bad: #ffffff;
+}

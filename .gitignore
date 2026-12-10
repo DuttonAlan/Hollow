@@ -1,0 +1,27 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Env files
+.env
+.env.*
+!.env.example
+
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+
+# Node / SvelteKit
+node_modules/
+.svelte-kit/
+client/build/
+
+# Tauri / Rust
+client/src-tauri/target/
+client/src-tauri/gen/schemas/

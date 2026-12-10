@@ -1,0 +1,50 @@
+# Local development stack.
+#
+#   cp deploy/.env.example deploy/.env
+#   docker compose -f deploy/compose.dev.yaml up -d                    # Postgres + LiveKit (run the server with `dotnet run`)
+#   docker compose -f deploy/compose.dev.yaml --profile server up -d   # ...plus the server container
+name: hollow-dev
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: hollow
+      POSTGRES_USER: hollow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hollow}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hollow -d hollow"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  livekit:
+    image: livekit/livekit-server:${LIVEKIT_VERSION:-v1.13.11}
+    # --dev uses the API key "devkey" / secret "secret". --node-ip is the address LiveKit tells
+    # clients to send media to; set LIVEKIT_NODE_IP to this machine's LAN IP for other devices.
+    command: --dev --bind 0.0.0.0 --node-ip ${LIVEKIT_NODE_IP:-127.0.0.1}
+    ports:
+      - "7880:7880"         # signaling (ws://)
+      - "7881:7881"         # WebRTC over TCP
+      - "7882:7882/udp"     # WebRTC over UDP
+
+  server:
+    profiles: [server]
+    build:
+      context: ../server
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Hollow: Host=postgres;Port=5432;Database=hollow;Username=hollow;Password=${POSTGRES_PASSWORD:-hollow}
+      Database__MigrateOnStartup: "true"
+    ports:
+      - "5080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

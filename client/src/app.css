@@ -1,0 +1,154 @@
+/*
+ * Hollow's design tokens and base styles. Colours live in lib/styles/appearances.css.
+ * Every size sits on an 8px grid; 4px is only for tight inner gaps (icon to label, badge padding).
+ * Mockup: https://claude.ai/artifact/RUi8VPx45qZzHn9b7BGGKy
+ */
+@import "./lib/styles/appearances.css";
+
+:root {
+  /* Rubik, bundled with the app (@fontsource-variable/rubik), so it looks the same on macOS and Windows. */
+  --font-sans: "Rubik Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+
+  /* Type scale: size / line height. */
+  --font-size-sm: 13px; /* times, status, labels */
+  --line-height-sm: 16px;
+  --font-size-md: 16px; /* body and messages */
+  --line-height-md: 24px;
+  --font-size-lg: 20px; /* conversation and page titles */
+  --line-height-lg: 32px;
+  --font-size-xl: 24px; /* dialog headings */
+  --line-height-xl: 32px;
+
+  /* Spacing, named by pixels. */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-64: 64px;
+
+  --radius-sm: 8px; /* buttons, inputs, list rows */
+  --radius: 16px; /* cards, panels, popovers */
+  --control: 40px; /* height of buttons, inputs and list rows */
+  --sidebar-width: 264px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+html {
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-md);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  height: var(--control);
+  padding: 0 var(--space-16);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+input:not([type="checkbox"], [type="radio"]) {
+  height: var(--control);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+input:not([type="checkbox"], [type="radio"]):focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+input::placeholder {
+  color: var(--text-2);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent);
+}

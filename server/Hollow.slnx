@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Hollow.Server/Hollow.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Hollow.Server.Tests/Hollow.Server.Tests.csproj" />
+  </Folder>
+</Solution>
