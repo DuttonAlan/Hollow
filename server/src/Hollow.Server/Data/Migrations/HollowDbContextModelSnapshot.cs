@@ -97,12 +97,19 @@ namespace Hollow.Server.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
                     b.HasKey("Id")
                         .HasName("pk_conversations");
 
                     b.HasIndex("DirectKey")
                         .IsUnique()
                         .HasDatabaseName("ix_conversations_direct_key");
+
+                    b.HasIndex("OwnerId")
+                        .HasDatabaseName("ix_conversations_owner_id");
 
                     b.ToTable("conversations", (string)null);
                 });
@@ -120,6 +127,10 @@ namespace Hollow.Server.Data.Migrations
                     b.Property<DateTimeOffset>("JoinedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("joined_at");
+
+                    b.Property<Guid?>("LastReadMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("last_read_message_id");
 
                     b.HasKey("ConversationId", "UserId")
                         .HasName("pk_conversation_members");
@@ -206,6 +217,10 @@ namespace Hollow.Server.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("EditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("edited_at");
 
                     b.HasKey("Id")
                         .HasName("pk_messages");
@@ -320,6 +335,17 @@ namespace Hollow.Server.Data.Migrations
                         .HasConstraintName("fk_attachments_messages_message_id");
 
                     b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Data.Entities.Conversation", b =>
+                {
+                    b.HasOne("Hollow.Server.Data.Entities.User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_conversations_users_owner_id");
+
+                    b.Navigation("Owner");
                 });
 
             modelBuilder.Entity("Hollow.Server.Data.Entities.ConversationMember", b =>

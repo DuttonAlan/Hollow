@@ -36,6 +36,8 @@ app.MapAuthEndpoints();
 app.MapInviteEndpoints();
 app.MapUserEndpoints();
 app.MapConversationEndpoints();
+app.MapGroupEndpoints();
+app.MapMessageEndpoints();
 
 await app.RunAsync();
 
