@@ -1,0 +1,19 @@
+{
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "strict": true,
+    "moduleResolution": "bundler",
+    // `#lib/*` subpath imports (package.json "imports") don't add extensions,
+    // so imports name the file exactly, e.g. "#lib/settings.svelte.ts".
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "test", "*"],
+  "exclude": ["src/service-worker"]
+}

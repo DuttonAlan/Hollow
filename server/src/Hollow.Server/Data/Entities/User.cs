@@ -1,0 +1,17 @@
+namespace Hollow.Server.Data.Entities;
+
+public class User
+{
+    public Guid Id { get; init; } = Ids.New();
+
+    /// <summary>Unique login name, stored lower-case.</summary>
+    public required string Username { get; set; }
+
+    public required string DisplayName { get; set; }
+
+    public required string PasswordHash { get; set; }
+
+    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+
+    public ICollection<ConversationMember> Memberships { get; } = [];
+}
