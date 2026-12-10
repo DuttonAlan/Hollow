@@ -40,33 +40,41 @@
 
 <style>
   h1 {
-    font-size: 1.3rem;
-    margin-top: 0;
+    margin-bottom: var(--space-24);
+    font-size: var(--font-size-xl);
+    line-height: var(--line-height-xl);
   }
 
   form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
     max-width: 560px;
   }
 
   label {
-    display: block;
-    font-weight: 600;
-    margin-bottom: 0.4rem;
+    font-weight: 500;
   }
 
   .row {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-8);
   }
 
   .row input {
     flex: 1;
+    min-width: 0;
+  }
+
+  p {
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
   }
 
   .ok {
     color: var(--ok);
   }
   .err {
-    color: var(--err);
+    color: var(--bad);
   }
 </style>

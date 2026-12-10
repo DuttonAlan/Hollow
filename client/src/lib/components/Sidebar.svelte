@@ -12,10 +12,23 @@
     }[gateway.status],
   );
 
+  // Icon paths are 24×24 strokes.
   const links = [
-    { href: "/", label: "Conversations" },
-    { href: "/dev/call", label: "Test call" },
-    { href: "/settings", label: "Settings" },
+    {
+      href: "/",
+      label: "Conversations",
+      icon: ["M4 5h16v11H9l-5 4z"],
+    },
+    {
+      href: "/dev/call",
+      label: "Test call",
+      icon: ["M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"],
+    },
+    {
+      href: "/settings",
+      label: "Settings",
+      icon: ["M4 7h10M18 7h2M4 17h4M12 17h8", "M16 5v4M10 15v4"],
+    },
   ];
 </script>
 
@@ -24,7 +37,12 @@
 
   <nav>
     {#each links as link (link.href)}
-      <a href={link.href} class:active={page.url.pathname === link.href}>{link.label}</a>
+      <a href={link.href} class:active={page.url.pathname === link.href}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          {#each link.icon as d (d)}<path {d} />{/each}
+        </svg>
+        {link.label}
+      </a>
     {/each}
   </nav>
 
@@ -38,57 +56,86 @@
   aside {
     display: flex;
     flex-direction: column;
-    width: 240px;
+    width: var(--sidebar-width);
     flex-shrink: 0;
-    background: var(--bg-sidebar);
-    border-right: 1px solid var(--border);
+    background: var(--bg);
+    border-right: 1px solid var(--line);
   }
 
   header {
-    padding: 1rem;
+    display: flex;
+    align-items: center;
+    height: 64px;
+    padding: 0 var(--space-16);
+    font-size: var(--font-size-lg);
+    line-height: var(--line-height-lg);
     font-weight: 600;
-    font-size: 1.1rem;
+    letter-spacing: -0.01em;
   }
 
   nav {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 0 0.5rem;
+    gap: var(--space-4);
+    padding: 0 var(--space-8);
     flex: 1;
   }
 
   nav a {
-    padding: 0.45rem 0.6rem;
-    border-radius: var(--radius);
-    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    height: var(--control);
+    padding: 0 var(--space-8);
+    border-radius: var(--radius-sm);
+    color: var(--text-2);
     text-decoration: none;
   }
 
   nav a:hover {
-    background: var(--bg-elevated);
+    background: var(--hover);
+    color: var(--text);
   }
 
   nav a.active {
-    background: var(--bg-elevated);
+    background: var(--surface-2);
+    color: var(--text);
     font-weight: 600;
+  }
+
+  svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  nav a.active svg {
+    stroke: var(--accent);
   }
 
   footer {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.75rem 1rem;
-    border-top: 1px solid var(--border);
-    color: var(--text-muted);
-    font-size: 0.85rem;
+    gap: var(--space-8);
+    height: 64px;
+    padding: 0 var(--space-16);
+    border-top: 1px solid var(--line);
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
   }
 
   .dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--text-muted);
+    flex-shrink: 0;
+    background: var(--text-2);
   }
   .dot.connected {
     background: var(--ok);
@@ -97,6 +144,6 @@
     background: var(--warn);
   }
   .dot.error {
-    background: var(--err);
+    background: var(--bad);
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "@fontsource-variable/rubik";
   import "../app.css";
   import Sidebar from "#lib/components/Sidebar.svelte";
   import { gateway } from "#lib/gateway.svelte.ts";
@@ -28,7 +29,9 @@
 
   main {
     flex: 1;
+    min-width: 0;
     overflow: auto;
-    padding: 1.5rem;
+    padding: var(--space-24);
+    background: var(--surface);
   }
 </style>

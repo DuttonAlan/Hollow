@@ -127,7 +127,7 @@
   <button onclick={leave} disabled={!room}>Leave</button>
 </div>
 
-<p><strong>Status:</strong> {status}</p>
+<p class="status"><strong>Status:</strong> {status}</p>
 
 <div class="grid">
   <div class="media" bind:this={media}></div>
@@ -136,56 +136,65 @@
 
 <style>
   h1 {
-    font-size: 1.3rem;
-    margin-top: 0;
+    margin-bottom: var(--space-8);
+    font-size: var(--font-size-xl);
+    line-height: var(--line-height-xl);
   }
   .hint {
-    color: var(--text-muted);
+    margin-bottom: var(--space-24);
+    color: var(--text-2);
   }
   fieldset {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 0.6rem;
+    grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+    gap: var(--space-16);
     border: none;
     padding: 0;
-    margin: 0 0 0.8rem;
+    margin: 0 0 var(--space-16);
   }
   fieldset label {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.85rem;
-    color: var(--text-muted);
+    gap: var(--space-4);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+    color: var(--text-2);
   }
   .row {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-8);
     flex-wrap: wrap;
     align-items: center;
   }
   .check {
     display: flex;
-    gap: 0.3rem;
+    gap: var(--space-8);
     align-items: center;
+  }
+  .status {
+    margin-top: var(--space-16);
   }
   .grid {
     display: grid;
     grid-template-columns: 2fr 1fr;
-    gap: 1rem;
+    gap: var(--space-16);
+    margin-top: var(--space-16);
   }
   .media {
     background: #000;
     min-height: 240px;
     border-radius: var(--radius);
+    overflow: hidden;
   }
   .log {
-    background: var(--bg-elevated);
-    border: 1px solid var(--border);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
     border-radius: var(--radius);
-    padding: 0.5rem;
+    padding: var(--space-8);
     max-height: 420px;
     overflow: auto;
     font-size: 12px;
+    line-height: var(--line-height-sm);
     margin: 0;
   }
 </style>
