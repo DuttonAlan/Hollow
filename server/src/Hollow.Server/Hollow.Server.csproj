@@ -1,8 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <RootNamespace>Hollow.Server</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <UserSecretsId>9c654b53-0ea2-4e4d-9d19-9531919b4183</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
