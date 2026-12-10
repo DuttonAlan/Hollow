@@ -1,0 +1,66 @@
+# CLAUDE.md
+
+Hollow is a small, self-hosted chat and voice app for a group of friends: an ASP.NET Core server, a Tauri + SvelteKit desktop client for macOS and Windows, and a self-hosted LiveKit SFU for calls. See [README.md](README.md) for setup and [docs/protocol.md](docs/protocol.md) for the WebSocket gateway. Work is planned in GitHub milestones (M0 Foundations, M1 accounts and chats, …, M4 calls).
+
+## Working agreements
+
+- Decide structure and technology together: before adding a library, changing the repo layout, or choosing an auth, ID or storage approach, ask with a recommended option first. Take conventional defaults yourself and list them when you report back.
+- Commit, push or open PRs only when asked. Branch from `main` as `feature/<name>`; commit messages use Conventional Commits (`feat:`, `fix:`, `chore:`).
+- Don't change the user's local setup (user secrets, `deploy/.env`) without asking.
+
+## Commands
+
+```bash
+# Postgres + LiveKit (Docker / OrbStack)
+docker compose -f deploy/compose.dev.yaml up -d
+
+# Server (http://localhost:5080), from server/
+dotnet run --project src/Hollow.Server
+dotnet test
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/Hollow.Server --output-dir Data/Migrations
+
+# Client, from client/
+npm run tauri dev     # desktop app with hot reload
+npm run check         # svelte-check + TypeScript, run before handing work back
+npm run build
+```
+
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the server, fails on pending EF model changes, builds the Docker image, and runs `npm run check` and `npm run build`. Desktop bundles only build on manual dispatch.
+
+## Server (`server/`)
+
+- .NET 10, pinned by `global.json`. Warnings are errors and analyzers run at `latest-recommended`, so fix warnings instead of suppressing them.
+- Only the .NET 10 SDK is installed. NuGet's "latest" is often 11.x: add packages with `--version "10.*"`, then pin the exact version.
+- Configuration order: `appsettings.json` → `appsettings.{Environment}.json` → user secrets (Development) → environment variables (`Section__Key`). Machine-specific values such as a different Postgres port go in user secrets (`dotnet user-secrets set "ConnectionStrings:Hollow" "…"`), never in committed files or `launchSettings.json`.
+- In Development the server applies migrations at startup (`Database:MigrateOnStartup`). `dotnet ef` uses `DesignTimeDbContextFactory` with a fixed connection string, so it can create migrations without a database but `dotnet ef database update` will not reach a non-default database.
+- `dotnet ef`: `-c` means `--context`. Write `--configuration Release` in full.
+- Every entity ID is a UUIDv7 from `Ids.New()` (monotonic within the process). Sorting by ID sorts by creation time, and message pagination relies on it. Don't use `Guid.NewGuid()`.
+- Postgres naming is snake_case via `EFCore.NamingConventions`.
+- Tests are xUnit with `WebApplicationFactory` (`HollowFactory`).
+- Gateway frames are `{ "type", "data" }` JSON envelopes. Any protocol change also updates [docs/protocol.md](docs/protocol.md).
+
+## Client (`client/`)
+
+- SvelteKit 3 with Svelte 5 runes, static adapter (no Node server inside Tauri). There is no `svelte.config.js`: Kit config lives in `sveltekit({...})` in `vite.config.js`.
+- `$lib` is replaced by the `#lib` subpath import (package.json `imports`). Imports name the file with its extension: `import { settings } from "#lib/settings.svelte.ts"`.
+- Shared reactive state lives in `*.svelte.ts` modules (see `gateway.svelte.ts`, `settings.svelte.ts`).
+- Settings persist in the webview's `localStorage`.
+- `src/routes/dev/` holds temporary developer views (the LiveKit test call), to be removed once the real feature lands.
+- On macOS, test microphone, camera and screen sharing with a bundled app (`npm run tauri build -- --bundles app`): `Info.plist` permissions don't apply to `tauri dev`.
+
+## Visual style
+
+- **Colors** come from Authora's Branding: the Neutral tone with the Green accent preset `#15803d`. In dark mode the accent is lightened until it reaches 7:1 contrast on `--surface`, giving `#73b38b`. The colors are in [client/src/lib/styles/appearances.css](client/src/lib/styles/appearances.css), and the mockup is the [design canvas](https://claude.ai/artifact/RUi8VPx45qZzHn9b7BGGKy).
+- **Dark first.** `<html data-appearance="dark">` is the default and a light set exists. User-selectable appearances come later as more `[data-appearance]` blocks.
+- **Use only the color role names** (`--bg`, `--surface`, `--surface-2`, `--hover`, `--text`, `--text-2`, `--line`, `--line-strong`, `--accent`, `--accent-hover`, `--accent-soft`, `--on-accent`, `--ok`, `--warn`, `--bad`), never raw colors in components. This is what makes appearances work.
+- `--accent` marks what you can act on and where you are. `--ok`, `--warn` and `--bad` only ever mean a state, such as online, away or failed.
+- **Font:** Rubik (`@fontsource-variable/rubik`), bundled with the app and never loaded from a CDN. Weights 400, 500 and 600.
+- **8px grid.** Use `--space-8` to `--space-64`; `--space-4` is only for tight inner gaps such as icon to label or badge padding. Body text is 16/24, small text 13/16, titles 20/32 and 24/32 (`--font-size-*` and `--line-height-*`). Buttons, inputs and list rows are `--control` (40px) tall, with `--radius-sm` (8px) corners on controls and `--radius` (16px) on cards.
+- Messages are a flat log (avatar, name, text, grouped by sender), not bubbles.
+
+## Local environment notes
+
+- Port 5432 may already be taken by another local Postgres. Set `POSTGRES_PORT` in `deploy/.env` and point the server at that port through user secrets.
+- Development machines may have only 8 GB of RAM. The first `tauri dev` build compiles hundreds of Rust crates, so avoid running it at the same time as other heavy builds.
+- `gh pr create` has returned HTTP 500 for very large PRs. Retrying later worked.
