@@ -1,10 +1,11 @@
 <script lang="ts">
   import { initials } from "#lib/format.ts";
 
-  let { name, size = 40 }: { name: string; size?: 32 | 40 } = $props();
+  /** Groups get rounded squares, people circles. */
+  let { name, size = 40, group = false }: { name: string; size?: 32 | 40; group?: boolean } = $props();
 </script>
 
-<span class="avatar" class:small={size === 32} aria-hidden="true">{initials(name)}</span>
+<span class="avatar" class:small={size === 32} class:group aria-hidden="true">{initials(name)}</span>
 
 <style>
   .avatar {
@@ -22,6 +23,10 @@
     line-height: var(--line-height-sm);
     font-weight: 600;
     user-select: none;
+  }
+
+  .group {
+    border-radius: var(--radius-sm);
   }
 
   .small {

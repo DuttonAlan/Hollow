@@ -3,7 +3,16 @@
 import { errorMessage } from "#lib/api.ts";
 import { gateway } from "#lib/gateway.svelte.ts";
 import { session } from "#lib/session.svelte.ts";
-import type { Conversation, Message, MessagePage, ReadyData, User } from "#lib/types.ts";
+import type {
+  Conversation,
+  MemberAddedData,
+  MemberRemovedData,
+  Message,
+  MessageDeletedData,
+  MessagePage,
+  ReadyData,
+  User,
+} from "#lib/types.ts";
 
 export interface ChatMessage extends Message {
   /** Only on messages that haven't reached the server yet. */
@@ -20,6 +29,8 @@ export interface Thread {
 }
 
 const PAGE_SIZE = 50;
+/** How many pages to reload at most when catching up after a reconnect. */
+const MAX_CATCH_UP_PAGES = 4;
 
 class Chat {
   /** Most recently active first. */
@@ -27,11 +38,26 @@ class Chat {
   threads: Record<string, Thread> = $state({});
   /** True once the conversation list has arrived from the server. */
   loaded = $state(false);
+  /** Everyone seen as a member or author, so messages keep their author's name after they leave a group. */
+  users: Record<string, User> = $state({});
+
+  /** Messages deleted while connected, so an answer or event that was already on its way can't bring one back. */
+  #deleted = new Set<string>();
+  /**
+   * Per conversation, the unread messages pushed since the server's last count, and the newest message that count
+   * covers. Pushed messages can arrive out of order, so each one is tracked rather than compared with the previous.
+   */
+  #unread = new Map<string, { countedUpTo: string; pushed: string[] }>();
 
   constructor() {
     gateway.on<ReadyData>("ready", (data) => this.#onReady(data));
     gateway.on<Conversation>("conversation.created", (c) => this.upsert(c));
+    gateway.on<Conversation>("conversation.updated", (c) => this.#onConversationUpdated(c));
+    gateway.on<MemberAddedData>("member.added", (data) => this.#onMemberAdded(data));
+    gateway.on<MemberRemovedData>("member.removed", (data) => this.#onMemberRemoved(data));
     gateway.on<Message>("message.created", (m) => this.#receive(m));
+    gateway.on<Message>("message.updated", (m) => this.#onMessageUpdated(m));
+    gateway.on<MessageDeletedData>("message.deleted", (data) => this.#onMessageDeleted(data));
   }
 
   get(id: string): Conversation | undefined {
@@ -47,11 +73,13 @@ class Chat {
     return conversation.name ?? this.partner(conversation)?.displayName ?? "Conversation";
   }
 
-  member(conversation: Conversation, userId: string): User | undefined {
-    return conversation.members.find((m) => m.id === userId);
+  isOwner(conversation: Conversation): boolean {
+    return !!session.user && conversation.ownerId === session.user.id;
   }
 
   upsert(conversation: Conversation) {
+    this.#remember(conversation.members);
+    this.#addPushedUnread(conversation);
     const i = this.conversations.findIndex((c) => c.id === conversation.id);
     if (i >= 0) this.conversations[i] = conversation;
     else this.conversations.push(conversation);
@@ -65,21 +93,86 @@ class Chat {
     return conversation.id;
   }
 
-  /** Loads the newest page, or merges it into what is already loaded. */
+  /** Creates a group owned by the signed-in user and returns its ID. */
+  async createGroup(name: string, memberIds: string[]): Promise<string> {
+    const conversation = await session.api<Conversation>("/conversations/group", {
+      method: "POST",
+      body: { name, memberIds },
+    });
+    this.upsert(conversation);
+    return conversation.id;
+  }
+
+  async rename(conversationId: string, name: string) {
+    this.#onConversationUpdated(
+      await session.api<Conversation>(`/conversations/${conversationId}`, { method: "PATCH", body: { name } }),
+    );
+  }
+
+  async addMember(conversationId: string, userId: string) {
+    this.#onConversationUpdated(
+      await session.api<Conversation>(`/conversations/${conversationId}/members`, {
+        method: "POST",
+        body: { memberIds: [userId] },
+      }),
+    );
+  }
+
+  /** Removes a member, or leaves the group when it's the signed-in user. */
+  async removeMember(conversationId: string, userId: string) {
+    await session.api(`/conversations/${conversationId}/members/${userId}`, { method: "DELETE" });
+    this.#onMemberRemoved({ conversationId, userId });
+  }
+
+  /** Marks everything in the conversation as read, here at once and then on the server. */
+  markRead(conversationId: string) {
+    const conversation = this.get(conversationId);
+    if (!conversation?.lastMessage || conversation.unreadCount === 0) return;
+    this.#clearUnread(conversation);
+    session
+      .api(`/conversations/${conversationId}/read`, { method: "POST", body: { messageId: conversation.lastMessage.id } })
+      .catch((e: unknown) => console.warn("[chat] could not mark as read", e));
+  }
+
+  async editMessage(messageId: string, content: string) {
+    this.#onMessageUpdated(await session.api<Message>(`/messages/${messageId}`, { method: "PATCH", body: { content } }));
+  }
+
+  async deleteMessage(message: Message) {
+    await session.api(`/messages/${message.id}`, { method: "DELETE" });
+    this.#onMessageDeleted(message);
+  }
+
+  /**
+   * Loads the newest page. If messages are loaded already, reloads back to the oldest of them, which also picks
+   * up edits and deletions missed while disconnected. Beyond a few pages, older messages are dropped instead and
+   * load again on scrolling up.
+   */
   async loadLatest(conversationId: string) {
     const thread = this.#thread(conversationId);
     if (thread.loading) return;
     thread.loading = true;
     thread.error = null;
     try {
-      const page = await session.api<MessagePage>(`/conversations/${conversationId}/messages?limit=${PAGE_SIZE}`);
-      // More was missed than one page holds: drop the old messages rather than leave a hole.
-      const newestKnown = thread.messages.findLast((m) => !m.status)?.id;
-      const gap = thread.loaded && page.hasMore && !!newestKnown && page.messages[0].id > newestKnown;
-      if (gap) thread.messages = thread.messages.filter((m) => m.status);
+      const known = new Set(thread.messages.filter((m) => !m.status).map((m) => m.id));
+      const oldestKnown = thread.messages.find((m) => !m.status)?.id;
+      let fetched: Message[] = [];
+      let hasMore = true;
+      for (let i = 0; i < MAX_CATCH_UP_PAGES && hasMore; i++) {
+        const page = await this.#fetchPage(conversationId, fetched[0]?.id);
+        fetched = [...page.messages, ...fetched];
+        hasMore = page.hasMore;
+        if (!oldestKnown || fetched[0]?.id <= oldestKnown) break;
+      }
 
-      page.messages.forEach((m) => this.#insert(thread, m));
-      if (!thread.loaded || gap) thread.hasMore = page.hasMore;
+      // Keep what isn't on the server yet and what arrived through the gateway in the meantime.
+      const arrived = thread.messages.filter((m) => m.status || !known.has(m.id));
+      thread.messages = fetched.filter((m) => !this.#deleted.has(m.id));
+      for (const message of arrived) {
+        if (message.status) thread.messages.push(message);
+        else this.#insert(thread, message);
+      }
+      thread.hasMore = hasMore;
       thread.loaded = true;
     } catch (e) {
       thread.error = errorMessage(e);
@@ -94,10 +187,8 @@ class Chat {
     if (!thread?.loaded || !thread.hasMore || thread.loading || !oldest) return;
     thread.loading = true;
     try {
-      const page = await session.api<MessagePage>(
-        `/conversations/${conversationId}/messages?limit=${PAGE_SIZE}&before=${oldest.id}`,
-      );
-      thread.messages = [...page.messages.filter((m) => m.id < oldest.id), ...thread.messages];
+      const page = await this.#fetchPage(conversationId, oldest.id);
+      thread.messages = [...page.messages.filter((m) => !this.#deleted.has(m.id)), ...thread.messages];
       thread.hasMore = page.hasMore;
     } catch (e) {
       thread.error = errorMessage(e);
@@ -116,6 +207,7 @@ class Chat {
       authorId: user.id,
       content,
       createdAt: new Date().toISOString(),
+      editedAt: null,
       nonce,
       status: "sending",
     });
@@ -137,7 +229,19 @@ class Chat {
   reset() {
     this.conversations = [];
     this.threads = {};
+    this.users = {};
+    this.#deleted.clear();
+    this.#unread.clear();
     this.loaded = false;
+  }
+
+  async #fetchPage(conversationId: string, before?: string): Promise<MessagePage> {
+    const cursor = before ? `&before=${before}` : "";
+    const page = await session.api<MessagePage>(
+      `/conversations/${conversationId}/messages?limit=${PAGE_SIZE}${cursor}`,
+    );
+    this.#remember(page.authors);
+    return page;
   }
 
   async #post(conversationId: string, nonce: string) {
@@ -158,27 +262,96 @@ class Chat {
 
   #onReady(data: ReadyData) {
     session.user = data.user;
-    this.conversations = data.conversations;
-    this.#sort();
+    this.#setConversations(data.conversations);
     this.loaded = true;
     // Catch up on anything missed while disconnected.
     for (const [id, thread] of Object.entries(this.threads)) {
-      if (thread.loaded) void this.loadLatest(id);
+      if (!this.get(id)) delete this.threads[id];
+      else if (thread.loaded) void this.loadLatest(id);
     }
   }
 
+  #setConversations(conversations: Conversation[]) {
+    this.#unread.clear();
+    for (const conversation of conversations) {
+      this.#remember(conversation.members);
+      this.#addPushedUnread(conversation);
+    }
+    this.conversations = conversations;
+    this.#sort();
+  }
+
+  #onConversationUpdated(conversation: Conversation) {
+    const known = this.get(conversation.id);
+    if (!known) return;
+    // A message sent at the same moment can overtake this event. Keep the newer message then.
+    const last = known.lastMessage;
+    const overtaken =
+      !!last && !this.#deleted.has(last.id) && (!conversation.lastMessage || last.id > conversation.lastMessage.id);
+    this.upsert(conversation);
+    const updated = this.get(conversation.id);
+    if (overtaken && updated) {
+      updated.lastMessage = last;
+      updated.lastActivityAt = known.lastActivityAt;
+      this.#sort();
+    }
+  }
+
+  #onMemberAdded({ conversationId, member }: MemberAddedData) {
+    this.#remember([member]);
+    const conversation = this.get(conversationId);
+    if (conversation && !conversation.members.some((m) => m.id === member.id)) conversation.members.push(member);
+  }
+
+  #onMemberRemoved({ conversationId, userId }: MemberRemovedData) {
+    if (userId === session.user?.id) {
+      this.conversations = this.conversations.filter((c) => c.id !== conversationId);
+      delete this.threads[conversationId];
+      return;
+    }
+    const conversation = this.get(conversationId);
+    if (conversation) conversation.members = conversation.members.filter((m) => m.id !== userId);
+  }
+
+  #onMessageUpdated({ id, conversationId, content, editedAt }: Message) {
+    const copies = [this.get(conversationId)?.lastMessage, this.threads[conversationId]?.messages.find((m) => m.id === id)];
+    for (const message of copies) {
+      if (message?.id === id) Object.assign(message, { content, editedAt });
+    }
+  }
+
+  /** Only the thread changes here: the server sends the conversation's new last message and unread count right after. */
+  #onMessageDeleted({ id, conversationId }: MessageDeletedData) {
+    this.#deleted.add(id);
+    const thread = this.threads[conversationId];
+    if (thread) thread.messages = thread.messages.filter((m) => m.id !== id);
+  }
+
   #receive(message: Message) {
+    if (this.#deleted.has(message.id)) return;
     const conversation = this.get(message.conversationId);
     if (!conversation) {
       // Not known yet (e.g. created while this client was reconnecting).
       void session.api<Conversation[]>("/conversations").then((list) => {
-        this.conversations = list;
-        this.#sort();
+        this.#setConversations(list);
       });
-    } else if (!conversation.lastMessage || message.id > conversation.lastMessage.id) {
-      conversation.lastMessage = message;
-      conversation.lastActivityAt = message.createdAt;
-      this.#sort();
+    } else {
+      const isNewest = !conversation.lastMessage || message.id > conversation.lastMessage.id;
+      if (message.authorId !== session.user?.id) {
+        const unread = this.#unread.get(conversation.id);
+        if (unread && message.id > unread.countedUpTo && !unread.pushed.includes(message.id)) {
+          unread.pushed.push(message.id);
+          conversation.unreadCount++;
+        }
+      } else if (isNewest) {
+        // Sending a message also marks everything before it as read.
+        this.#clearUnread(conversation);
+      }
+      if (isNewest) {
+        conversation.lastMessage = message;
+        conversation.lastActivityAt = message.createdAt;
+        this.#sort();
+      }
     }
 
     const thread = this.threads[message.conversationId];
@@ -202,7 +375,28 @@ class Chat {
   }
 
   #thread(conversationId: string): Thread {
-    return (this.threads[conversationId] ??= { messages: [], hasMore: false, loaded: false, loading: false, error: null });
+    // Read it back after adding it: only the copy in the state is reactive, not the object literal.
+    this.threads[conversationId] ??= { messages: [], hasMore: false, loaded: false, loading: false, error: null };
+    return this.threads[conversationId];
+  }
+
+  /** Completes the count in a conversation from the server with messages pushed that it doesn't cover yet. */
+  #addPushedUnread(conversation: Conversation) {
+    const countedUpTo = conversation.lastMessage?.id ?? "";
+    const known = this.#unread.get(conversation.id)?.pushed ?? [];
+    const pushed = known.filter((id) => id > countedUpTo && !this.#deleted.has(id));
+    this.#unread.set(conversation.id, { countedUpTo, pushed });
+    conversation.unreadCount += pushed.length;
+  }
+
+  #clearUnread(conversation: Conversation) {
+    conversation.unreadCount = 0;
+    const unread = this.#unread.get(conversation.id);
+    if (unread) unread.pushed = [];
+  }
+
+  #remember(users: User[]) {
+    for (const user of users) this.users[user.id] = user;
   }
 
   #sort() {

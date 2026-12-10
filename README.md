@@ -48,7 +48,7 @@ The server listens on `http://localhost:5080` and applies database migrations on
 
 - `GET /health`: is the process up
 - `GET /health/ready`: can it reach the database
-- `/auth`, `/users`, `/invites`, `/conversations`: HTTP API, and `/ws`: WebSocket gateway, see the [protocol reference](docs/reference/protocol.md)
+- `/auth`, `/users`, `/invites`, `/conversations`, `/messages`: HTTP API, and `/ws`: WebSocket gateway, see the [protocol reference](docs/reference/protocol.md)
 
 On a server without accounts, the log shows a bootstrap invite code:
 

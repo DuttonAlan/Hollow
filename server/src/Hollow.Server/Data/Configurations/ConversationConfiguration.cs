@@ -11,5 +11,6 @@ public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
         builder.Property(c => c.Name).HasMaxLength(100);
         builder.Property(c => c.DirectKey).HasMaxLength(73);
         builder.HasIndex(c => c.DirectKey).IsUnique();
+        builder.HasOne(c => c.Owner).WithMany().HasForeignKey(c => c.OwnerId).OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -1,0 +1,52 @@
+using System.Net.Http.Json;
+using Hollow.Server.Conversations;
+
+namespace Hollow.Server.Tests;
+
+/// <summary>
+/// The API calls most tests need, as the given user. Each one fails the test if the server refuses it.
+/// </summary>
+public static class TestApi
+{
+    public static Task<ConversationDto> OpenDirectAsync(this TestUser user, TestUser other) =>
+        ReadAsync<ConversationDto>(user.Client.PostAsJsonAsync("/conversations/direct", new CreateDirectRequest(other.Id)));
+
+    public static Task<ConversationDto> CreateGroupAsync(this TestUser user, string name, params TestUser[] members) =>
+        ReadAsync<ConversationDto>(user.Client.PostAsJsonAsync(
+            "/conversations/group", new CreateGroupRequest(name, [.. members.Select(m => m.Id)])));
+
+    public static Task<MessageDto> SendAsync(this TestUser user, Guid conversationId, string content) =>
+        ReadAsync<MessageDto>(user.Client.PostAsJsonAsync(
+            $"/conversations/{conversationId}/messages", new SendMessageRequest(content, null)));
+
+    public static async Task<List<ConversationDto>> ListAsync(this TestUser user) =>
+        (await user.Client.GetFromJsonAsync<List<ConversationDto>>("/conversations", TestJson.Options))!;
+
+    public static async Task<MessagePage> PageAsync(this TestUser user, Guid conversationId, string query = "") =>
+        (await user.Client.GetFromJsonAsync<MessagePage>($"/conversations/{conversationId}/messages{query}", TestJson.Options))!;
+
+    public static Task<HttpResponseMessage> MarkReadAsync(this TestUser user, Guid conversationId, Guid messageId) =>
+        user.Client.PostAsJsonAsync($"/conversations/{conversationId}/read", new MarkReadRequest(messageId));
+
+    public static Task<HttpResponseMessage> AddMembersAsync(this TestUser user, Guid conversationId, params Guid[] memberIds) =>
+        user.Client.PostAsJsonAsync($"/conversations/{conversationId}/members", new AddMembersRequest(memberIds));
+
+    public static Task<HttpResponseMessage> RemoveMemberAsync(this TestUser user, Guid conversationId, Guid memberId) =>
+        user.Client.DeleteAsync(new Uri($"/conversations/{conversationId}/members/{memberId}", UriKind.Relative));
+
+    public static Task<HttpResponseMessage> RenameAsync(this TestUser user, Guid conversationId, string name) =>
+        user.Client.PatchAsJsonAsync($"/conversations/{conversationId}", new RenameGroupRequest(name));
+
+    public static Task<HttpResponseMessage> EditAsync(this TestUser user, Guid messageId, string content) =>
+        user.Client.PatchAsJsonAsync($"/messages/{messageId}", new EditMessageRequest(content));
+
+    public static Task<HttpResponseMessage> DeleteAsync(this TestUser user, Guid messageId) =>
+        user.Client.DeleteAsync(new Uri($"/messages/{messageId}", UriKind.Relative));
+
+    public static async Task<T> ReadAsync<T>(Task<HttpResponseMessage> request)
+    {
+        var response = await request;
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<T>(TestJson.Options))!;
+    }
+}

@@ -35,6 +35,13 @@
     if (session.status === "signedOut") await goto("/login");
   }
 
+  // Conversation list
+
+  const listOptions = [
+    { value: "separate", label: "Separate", hint: "Groups and direct messages each get their own category." },
+    { value: "together", label: "Together", hint: "Everything in one list, most recently active first." },
+  ] as const;
+
   // Invites (admins only)
 
   const expiryOptions = [
@@ -99,6 +106,27 @@
         <span class="muted">@{session.user?.username}{session.user?.isAdmin ? " · Admin" : ""}</span>
       </span>
       <button onclick={() => session.logout()}>Sign out</button>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="conversation-list">Conversation list</h2>
+    <div class="options" role="radiogroup" aria-labelledby="conversation-list">
+      {#each listOptions as option (option.value)}
+        <label class="option">
+          <input
+            type="radio"
+            name="conversation-list"
+            value={option.value}
+            checked={settings.conversationList === option.value}
+            onchange={() => saveSettings({ conversationList: option.value })}
+          />
+          <span class="who">
+            {option.label}
+            <span class="muted">{option.hint}</span>
+          </span>
+        </label>
+      {/each}
     </div>
   </section>
 
@@ -208,6 +236,31 @@
 
   .who strong {
     font-weight: 500;
+  }
+
+  .options {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-16);
+    padding: var(--space-8) var(--space-16);
+    cursor: pointer;
+  }
+
+  .option + .option {
+    border-top: 1px solid var(--line);
+  }
+
+  .option .muted {
+    font-weight: 400;
+  }
+
+  .option input {
+    margin: 0;
   }
 
   select {

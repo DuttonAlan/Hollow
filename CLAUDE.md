@@ -40,11 +40,13 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - Postgres naming is snake_case via `EFCore.NamingConventions`.
 - Each entity is mapped in its own `IEntityTypeConfiguration<T>` class in `Data/Configurations/`, which `HollowDbContext` picks up automatically. Don't map entities in `OnModelCreating`.
 - XML doc `<summary>` tags are never one-liners: the opening tag, the text and the closing tag each go on their own lines.
-- Tests are xUnit with `WebApplicationFactory` (`HollowFactory`) against a real Postgres from Testcontainers (Docker must be running). Each test class gets its own database; `factory.CreateUserAsync()` registers a user and returns an authenticated client.
+- Tests are xUnit with `WebApplicationFactory` (`HollowFactory`) against a real Postgres from Testcontainers (Docker must be running). Each test class gets its own database; `factory.CreateUserAsync()` registers a user and returns an authenticated client. Common API calls are extension methods on it in `TestApi`, gateway sockets are in `TestGateway`.
 - Auth: `TokenService` issues JWT access tokens and rotating refresh tokens for a `User`, independent of how they signed in. Endpoints get the caller with `User.GetUserId()`. `Auth:SigningKey` is required outside Development.
 - `JwtBearer` pulls in `Microsoft.Bcl.Cryptography` 10.0.2, which has an advisory; the server project pins a patched 10.0.x directly.
 - Gateway frames are `{ "type", "data" }` JSON envelopes. Any HTTP API or gateway change also updates [docs/reference/protocol.md](docs/reference/protocol.md).
 - Conversations a caller isn't a member of answer 404, not 403.
+- `ConversationDto` is per member (`UnreadCount`). Push it with `gateway.SendConversationAsync`, which loads it for each recipient; never send one member's copy to others.
+- Changes to a group's members or owner, and deleting messages, run in a transaction that starts with `db.LockConversationAsync`.
 
 ## Client (`client/`)
 
@@ -53,7 +55,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - Shared reactive state lives in `*.svelte.ts` modules (see `gateway.svelte.ts`, `settings.svelte.ts`).
 - Settings persist in the webview's `localStorage`. The refresh token goes to the OS credential store through the `secret_*` Tauri commands (`src-tauri/src/secrets.rs`, `keyring` crate); the access token stays in memory.
 - Routes: `(auth)` holds the signed-out screens (server, login, register), `(app)` everything behind sign-in; the root layout redirects between them. Authenticated calls go through `session.api()`, which refreshes the token when needed.
-- `chat.svelte.ts` holds conversations and messages and applies gateway events. Sending is optimistic and matched to the server's copy by nonce.
+- `chat.svelte.ts` holds conversations and messages and applies gateway events. Sending is optimistic and matched to the server's copy by nonce. Gateway events can arrive out of order or after the HTTP response for the same change, so handlers must tolerate both.
 - Message markdown is rendered by markdown-it with raw HTML off (`markdown.ts`). Links with `target="_blank"` open in the system browser through `tauri-plugin-opener`.
 - `src/routes/dev/` holds developer views (the LiveKit test call).
 - On macOS, test microphone, camera and screen sharing with a bundled app (`npm run tauri build -- --bundles app`): `Info.plist` permissions don't apply to `tauri dev`.

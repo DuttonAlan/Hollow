@@ -8,7 +8,9 @@ Message history is loaded in pages, going backwards: "the 50 messages before thi
 
 Hollow uses the oldest loaded message as the cursor instead, and asks for messages with a smaller ID. New messages don't move it. Because the ID carries the order, it is the only cursor needed. A timestamp would need a second value to separate messages sent at the same moment.
 
-It also suits the database. One index on conversation and ID answers the query directly, however long the history is.
+Read state works the same way. Each member has one read position per conversation, the ID of the newest message they have read, and everything with a greater ID is unread. The position is only compared, never looked up, so it stays valid when that message is deleted.
+
+It also suits the database. One index on conversation and ID answers both queries directly, however long the history is.
 
 ## Why not numbers or random UUIDs
 

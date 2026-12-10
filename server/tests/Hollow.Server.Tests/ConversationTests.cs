@@ -44,18 +44,18 @@ public sealed class ConversationTests(HollowFactory factory) : IClassFixture<Hol
         using var alice = await factory.CreateUserAsync();
         using var bob = await factory.CreateUserAsync();
         using var carol = await factory.CreateUserAsync();
-        var withBob = await OpenAsync(alice, bob);
-        var withCarol = await OpenAsync(alice, carol);
+        var withBob = await alice.OpenDirectAsync(bob);
+        var withCarol = await alice.OpenDirectAsync(carol);
 
-        Assert.Equal([withCarol.Id, withBob.Id], (await ListAsync(alice)).Select(c => c.Id));
+        Assert.Equal([withCarol.Id, withBob.Id], (await alice.ListAsync()).Select(c => c.Id));
 
-        await SendAsync(bob, withBob.Id, "hi alice");
+        await bob.SendAsync(withBob.Id, "hi alice");
 
-        var list = await ListAsync(alice);
+        var list = await alice.ListAsync();
         Assert.Equal([withBob.Id, withCarol.Id], list.Select(c => c.Id));
         Assert.Equal("hi alice", list[0].LastMessage!.Content);
         Assert.Null(list[1].LastMessage);
-        Assert.DoesNotContain(await ListAsync(carol), c => c.Id == withBob.Id);
+        Assert.DoesNotContain(await carol.ListAsync(), c => c.Id == withBob.Id);
     }
 
     [Fact]
@@ -63,20 +63,20 @@ public sealed class ConversationTests(HollowFactory factory) : IClassFixture<Hol
     {
         using var alice = await factory.CreateUserAsync();
         using var bob = await factory.CreateUserAsync();
-        var conversation = await OpenAsync(alice, bob);
+        var conversation = await alice.OpenDirectAsync(bob);
         for (var i = 1; i <= 5; i++)
         {
-            await SendAsync(i % 2 == 0 ? bob : alice, conversation.Id, $"message {i}");
+            await (i % 2 == 0 ? bob : alice).SendAsync(conversation.Id, $"message {i}");
         }
 
-        var newest = await PageAsync(alice, conversation.Id, "?limit=2");
+        var newest = await alice.PageAsync(conversation.Id, "?limit=2");
         Assert.Equal(["message 4", "message 5"], newest.Messages.Select(m => m.Content));
         Assert.True(newest.HasMore);
 
-        var older = await PageAsync(alice, conversation.Id, $"?limit=2&before={newest.Messages[0].Id}");
+        var older = await alice.PageAsync(conversation.Id, $"?limit=2&before={newest.Messages[0].Id}");
         Assert.Equal(["message 2", "message 3"], older.Messages.Select(m => m.Content));
 
-        var oldest = await PageAsync(bob, conversation.Id, $"?limit=2&before={older.Messages[0].Id}");
+        var oldest = await bob.PageAsync(conversation.Id, $"?limit=2&before={older.Messages[0].Id}");
         Assert.Equal(["message 1"], oldest.Messages.Select(m => m.Content));
         Assert.False(oldest.HasMore);
     }
@@ -87,7 +87,7 @@ public sealed class ConversationTests(HollowFactory factory) : IClassFixture<Hol
         using var alice = await factory.CreateUserAsync();
         using var bob = await factory.CreateUserAsync();
         using var eve = await factory.CreateUserAsync();
-        var conversation = await OpenAsync(alice, bob);
+        var conversation = await alice.OpenDirectAsync(bob);
 
         var read = await eve.Client.GetAsync(new Uri($"/conversations/{conversation.Id}/messages", UriKind.Relative));
         var write = await eve.Client.PostAsJsonAsync($"/conversations/{conversation.Id}/messages", new SendMessageRequest("hi", null));
@@ -101,7 +101,7 @@ public sealed class ConversationTests(HollowFactory factory) : IClassFixture<Hol
     {
         using var alice = await factory.CreateUserAsync();
         using var bob = await factory.CreateUserAsync();
-        var conversation = await OpenAsync(alice, bob);
+        var conversation = await alice.OpenDirectAsync(bob);
         var url = $"/conversations/{conversation.Id}/messages";
 
         var blank = await alice.Client.PostAsJsonAsync(url, new SendMessageRequest("   ", null));
@@ -131,21 +131,4 @@ public sealed class ConversationTests(HollowFactory factory) : IClassFixture<Hol
         Assert.Equal([exact.Id, inner.Id], found!.Select(u => u.Id));
         Assert.Empty(self!);
     }
-
-    private static async Task<ConversationDto> OpenAsync(TestUser from, TestUser to)
-    {
-        var response = await from.Client.PostAsJsonAsync("/conversations/direct", new CreateDirectRequest(to.Id));
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<ConversationDto>(TestJson.Options))!;
-    }
-
-    private static async Task<List<ConversationDto>> ListAsync(TestUser user) =>
-        (await user.Client.GetFromJsonAsync<List<ConversationDto>>("/conversations", TestJson.Options))!;
-
-    private static async Task SendAsync(TestUser user, Guid conversationId, string content) =>
-        (await user.Client.PostAsJsonAsync($"/conversations/{conversationId}/messages", new SendMessageRequest(content, null)))
-            .EnsureSuccessStatusCode();
-
-    private static async Task<MessagePage> PageAsync(TestUser user, Guid conversationId, string query) =>
-        (await user.Client.GetFromJsonAsync<MessagePage>($"/conversations/{conversationId}/messages{query}", TestJson.Options))!;
 }

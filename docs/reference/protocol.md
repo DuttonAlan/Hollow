@@ -61,27 +61,53 @@ A conversation:
 ```json
 {
   "id": "0193…",
-  "kind": "direct",
-  "name": null,
+  "kind": "group",
+  "name": "Weekend",
+  "ownerId": "0193…",
   "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice" }],
-  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "createdAt": "…", "nonce": null },
-  "lastActivityAt": "2026-12-10T18:00:00+00:00"
+  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "createdAt": "…", "editedAt": null, "nonce": null },
+  "lastActivityAt": "2026-12-10T18:00:00+00:00",
+  "unreadCount": 2
 }
 ```
 
-`lastActivityAt` is the time of the latest message, or of creation. Direct conversations have no `name`; clients show the other member.
+- `kind` is `direct` or `group`. Direct conversations have no `name` and no `ownerId`; clients show the other member.
+- `members` are sorted by when they joined.
+- `lastActivityAt` is the time of the latest message, or of creation if there is none.
+- `unreadCount` is the number of messages from others after the caller's read position, so it differs per member.
+- `editedAt` on a message is the time of its latest edit, or null.
 
 | Request | Body | Response |
 |---|---|---|
 | `GET /conversations` | | 200 the caller's conversations, most recently active first |
 | `POST /conversations/direct` | `{ userId }` | 201 new conversation · 200 the existing one with that user · 400 own ID · 404 unknown user |
-| `GET /conversations/{id}/messages?before=&limit=` | | 200 `{ messages, hasMore }` |
+| `GET /conversations/{id}/messages?before=&limit=` | | 200 `{ messages, authors, hasMore }` |
 | `POST /conversations/{id}/messages` | `{ content, nonce }` | 201 the message |
+| `POST /conversations/{id}/read` | `{ messageId }` | 204 |
+| `PATCH /messages/{id}` | `{ content }` | 200 the message · 403 not the author |
+| `DELETE /messages/{id}` | | 204 · 403 not the author |
 
-- Conversations the caller isn't a member of answer 404 on every endpoint.
-- **Pagination**: `messages` holds up to `limit` (1–100, default 50) messages older than the message ID `before` (or the newest, without `before`), oldest first. To load further back, pass the first message's ID as `before` while `hasMore` is true.
+- Conversations the caller isn't a member of answer 404 on every endpoint, and so do the messages in them, even ones the caller wrote.
+- **Pagination**: `messages` holds up to `limit` (1–100, default 50) messages older than the message ID `before` (or the newest, without `before`), oldest first. To load further back, pass the first message's ID as `before` while `hasMore` is true. `authors` are the users who wrote the messages on the page, including ones who are no longer members.
 - **Sending**: `content` is trimmed and must be 1–4000 characters. `nonce` is any string up to 64 characters that the client picks; the server doesn't store it but returns it in the response and in the `message.created` event, so the sender can match its optimistic copy whichever arrives first.
+- **Reading**: each member has a read position per conversation. `POST …/read` moves it to `messageId`, or to the newest existing message before that one if it was deleted. It never moves back. Sending a message moves the sender's position to that message.
+- **Editing** follows the same rules for `content` as sending. Saving unchanged content doesn't count as an edit.
+- **Deleting** removes the message for everyone and can't be undone.
 - Content is markdown, rendered by the client.
+
+### Groups
+
+| Request | Body | Response |
+|---|---|---|
+| `POST /conversations/group` | `{ name, memberIds }` | 201 the conversation, owned by the caller · 400 invalid name or members |
+| `PATCH /conversations/{id}` | `{ name }` | 200 the conversation · 400 invalid name · 403 not the owner |
+| `POST /conversations/{id}/members` | `{ memberIds }` | 200 the conversation · 400 unknown users or too many · 403 not the owner |
+| `DELETE /conversations/{id}/members/{userId}` | | 204 · 403 not the owner · 404 not a member |
+
+- Names are trimmed and must be 1–100 characters. A group has at most 100 members and is created with at least one besides the caller. The caller's own ID and duplicates in `memberIds` are ignored, as are users who are members already.
+- Added members can read the whole history. All of it starts as read.
+- **Leaving**: any member can delete themselves from the members. If the owner leaves, the longest-standing member becomes the owner. When the last member leaves, the group and its messages are deleted.
+- Direct conversations answer 403 to all of these: they can't be renamed or left, and their members are fixed.
 
 ## Gateway
 
@@ -123,7 +149,7 @@ Sent once, right after the connection opens.
 
 #### `ready`
 
-Sent once, right after `hello`: the signed-in user and their conversations (same shape and order as `GET /conversations`). After a reconnect, clients replace their conversation list with this one and reload messages they may have missed.
+Sent once, right after `hello`: the signed-in user and their conversations (same shape and order as `GET /conversations`). After a reconnect, clients replace their conversation list with this one and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
 
 ```json
 { "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ] } }
@@ -133,14 +159,51 @@ If the account no longer exists, the server closes the connection with status 10
 
 #### `conversation.created`
 
-A conversation the user is a member of was created, by them or by someone else. `data` is the conversation. Sent to every member's connections.
+The user has a new conversation: they or someone else created it, or they were added to an existing group. `data` is the conversation. Sent to every member's connections when it is created, and to the added user's when they are added.
+
+#### `conversation.updated`
+
+The conversation changed. `data` is the whole conversation as this user sees it, which replaces the one they have. Sent
+
+- to every member after a rename, a change of owner, or a deleted message (which can change `lastMessage`, `lastActivityAt` and `unreadCount`);
+- only to the user's own connections when they mark it as read, so their other devices update the unread count.
+
+New messages don't cause this event: clients update `lastMessage`, `lastActivityAt` and `unreadCount` from `message.created`. Events from simultaneous requests can arrive in either order, so this one may carry an older `lastMessage` than a `message.created` before it.
+
+#### `member.added`
+
+Someone was added to a group. Sent to the members who were there before, once per added user; the added user gets `conversation.created`.
+
+```json
+{ "type": "member.added", "data": { "conversationId": "0193…", "member": { "id": "0193…", "username": "carol", "displayName": "Carol" } } }
+```
+
+#### `member.removed`
+
+Someone left a group or was removed. Sent to the remaining members and to that user, who no longer has access to the conversation. If the owner left, `conversation.updated` with the new owner follows.
+
+```json
+{ "type": "member.removed", "data": { "conversationId": "0193…", "userId": "0193…" } }
+```
 
 #### `message.created`
 
 A message was sent in one of the user's conversations, by anyone including the user. `data` is the message, with the sender's `nonce`. Sent to every member's connections, so the sender's other devices see it too.
 
 ```json
-{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "createdAt": "…", "nonce": "4f9c…" } }
+{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
+```
+
+#### `message.updated`
+
+A message was edited. `data` is the message with its new `content` and `editedAt`. Sent to every member's connections.
+
+#### `message.deleted`
+
+A message was deleted. Sent to every member's connections, followed by `conversation.updated`.
+
+```json
+{ "type": "message.deleted", "data": { "conversationId": "0193…", "id": "0193…" } }
 ```
 
 #### `pong`

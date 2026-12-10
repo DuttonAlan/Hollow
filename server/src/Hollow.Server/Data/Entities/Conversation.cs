@@ -17,6 +17,12 @@ public class Conversation
     /// </summary>
     public string? Name { get; set; }
 
+    /// <summary>
+    /// The member who manages the group. Only set for groups; always one of the members.
+    /// </summary>
+    public Guid? OwnerId { get; set; }
+    public User? Owner { get; init; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
     /// <summary>

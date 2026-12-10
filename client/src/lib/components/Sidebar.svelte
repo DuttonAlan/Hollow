@@ -5,6 +5,7 @@
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { settings } from "#lib/settings.svelte.ts";
+  import type { Conversation } from "#lib/types.ts";
   import Avatar from "./Avatar.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import NewConversation from "./NewConversation.svelte";
@@ -25,11 +26,50 @@
     { href: "/settings", label: "Settings", icon: "settings" },
   ];
 
-  function preview(content: string, mine: boolean) {
-    const text = content.replace(/\s+/g, " ");
-    return mine ? `You: ${text}` : text;
+  /** Each category keeps the most recently active conversation first. Empty ones are left out. */
+  const categories = $derived(
+    (settings.conversationList === "together"
+      ? [{ title: undefined, conversations: chat.conversations }]
+      : [
+          { title: "Groups", conversations: chat.conversations.filter((c) => c.kind === "group") },
+          { title: "Direct messages", conversations: chat.conversations.filter((c) => c.kind === "direct") },
+        ]
+    ).filter((category) => category.conversations.length > 0),
+  );
+
+  function preview(conversation: Conversation) {
+    const last = conversation.lastMessage;
+    if (!last) {
+      return conversation.kind === "group"
+        ? `${conversation.members.length} members`
+        : `@${chat.partner(conversation)?.username ?? ""}`;
+    }
+    const text = last.content.replace(/\s+/g, " ");
+    if (last.authorId === session.user?.id) return `You: ${text}`;
+    const author = conversation.kind === "group" && chat.users[last.authorId]?.displayName;
+    return author ? `${author}: ${text}` : text;
   }
 </script>
+
+{#snippet item(conversation: Conversation)}
+  {@const href = `/c/${conversation.id}`}
+  {@const unread = conversation.unreadCount}
+  <a {href} class="conversation" class:active={page.url.pathname === href} class:unread={unread > 0}>
+    <Avatar name={chat.title(conversation)} group={conversation.kind === "group"} />
+    <span class="text">
+      <span class="top">
+        <span class="title">{chat.title(conversation)}</span>
+        <time datetime={conversation.lastActivityAt}>{formatShortTime(conversation.lastActivityAt)}</time>
+      </span>
+      <span class="bottom">
+        <span class="preview">{preview(conversation)}</span>
+        {#if unread > 0}
+          <span class="badge" role="img" aria-label="{unread} unread">{unread > 99 ? "99+" : unread}</span>
+        {/if}
+      </span>
+    </span>
+  </a>
+{/snippet}
 
 <aside>
   <header>
@@ -40,21 +80,13 @@
   </header>
 
   <nav class="conversations" aria-label="Conversations">
-    {#each chat.conversations as conversation (conversation.id)}
-      {@const href = `/c/${conversation.id}`}
-      {@const last = conversation.lastMessage}
-      <a {href} class="conversation" class:active={page.url.pathname === href}>
-        <Avatar name={chat.title(conversation)} />
-        <span class="text">
-          <span class="top">
-            <span class="title">{chat.title(conversation)}</span>
-            <time datetime={conversation.lastActivityAt}>{formatShortTime(conversation.lastActivityAt)}</time>
-          </span>
-          <span class="preview">
-            {last ? preview(last.content, last.authorId === session.user?.id) : `@${chat.partner(conversation)?.username ?? ""}`}
-          </span>
-        </span>
-      </a>
+    {#each categories as { title, conversations } (title)}
+      <section aria-label={title}>
+        {#if title}<h2>{title}</h2>{/if}
+        {#each conversations as conversation (conversation.id)}
+          {@render item(conversation)}
+        {/each}
+      </section>
     {:else}
       <div class="empty">
         <p>No conversations yet.</p>
@@ -133,6 +165,24 @@
     padding-bottom: var(--space-8);
   }
 
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  section + section {
+    margin-top: var(--space-8);
+  }
+
+  h2 {
+    padding: var(--space-8) var(--space-8) var(--space-4);
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+    font-weight: 500;
+  }
+
   .conversation {
     display: flex;
     align-items: center;
@@ -173,6 +223,7 @@
     font-weight: 500;
   }
 
+  .conversation.unread .title,
   .conversation.active .title {
     font-weight: 600;
   }
@@ -184,7 +235,27 @@
     color: var(--text-2);
   }
 
+  .bottom {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+  }
+
+  .badge {
+    flex-shrink: 0;
+    min-width: 24px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+    font-weight: 600;
+    text-align: center;
+  }
+
   .preview {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

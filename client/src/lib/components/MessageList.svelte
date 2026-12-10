@@ -1,11 +1,15 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { chat, type ChatMessage } from "#lib/chat.svelte.ts";
   import { formatFullTime, formatMessageTime } from "#lib/format.ts";
   import { renderMarkdown } from "#lib/markdown.ts";
   import { session } from "#lib/session.svelte.ts";
   import type { Conversation } from "#lib/types.ts";
   import Avatar from "./Avatar.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
+  import ContextMenu from "./ContextMenu.svelte";
+  import Icon from "./Icon.svelte";
+  import MessageEditor from "./MessageEditor.svelte";
 
   let { conversation }: { conversation: Conversation } = $props();
 
@@ -15,7 +19,13 @@
   const LOAD_OLDER_PX = 400;
 
   let scroller: HTMLDivElement;
-  let stickToBottom = true;
+  let atBottom = $state(true);
+  let windowFocused = $state(document.hasFocus());
+
+  let menu = $state<{ message: ChatMessage; x: number; y: number } | null>(null);
+  let editingId = $state<string | null>(null);
+  let deleting = $state<ChatMessage | null>(null);
+  let confirmingDelete = $state(false);
 
   const thread = $derived(chat.threads[conversation.id]);
 
@@ -35,22 +45,29 @@
   });
 
   $effect(() => {
-    if (!chat.threads[conversation.id]?.loaded) void chat.loadLatest(conversation.id);
+    const { id } = conversation;
+    // Untracked, so a failed load isn't repeated by its own state changes.
+    if (!chat.threads[id]?.loaded) untrack(() => void chat.loadLatest(id));
   });
 
   // Keep the view pinned to the newest message when it was there already, or when we just sent one.
   $effect.pre(() => {
     const last = thread?.messages.at(-1);
     void thread?.messages.length;
-    const follow = stickToBottom || (last?.status === "sending" && last.authorId === session.user?.id);
+    const follow = untrack(() => atBottom) || (last?.status === "sending" && last.authorId === session.user?.id);
     void tick().then(() => {
       if (follow && scroller) scroller.scrollTop = scroller.scrollHeight;
       void fillViewport();
     });
   });
 
+  // Seen means: the newest message is on screen in the focused window.
+  $effect(() => {
+    if (windowFocused && atBottom && thread?.loaded && conversation.unreadCount > 0) chat.markRead(conversation.id);
+  });
+
   function onscroll() {
-    stickToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 32;
+    atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 32;
     if (scroller.scrollTop < LOAD_OLDER_PX) void loadOlder();
   }
 
@@ -71,16 +88,39 @@
   }
 
   function authorName(authorId: string) {
-    return chat.member(conversation, authorId)?.displayName ?? "Unknown";
+    return chat.users[authorId]?.displayName ?? "Unknown";
+  }
+
+  function canChange(message: ChatMessage) {
+    return message.authorId === session.user?.id && !message.status && editingId !== message.id;
+  }
+
+  function oncontextmenu(e: MouseEvent, message: ChatMessage) {
+    // Other messages, selected text and links keep the system menu, e.g. for copying.
+    const onLink = e.target instanceof Element && e.target.closest("a");
+    if (!canChange(message) || onLink || !getSelection()?.isCollapsed) return;
+    e.preventDefault();
+    menu = { message, x: e.clientX, y: e.clientY };
+  }
+
+  function openMenu(e: MouseEvent, message: ChatMessage) {
+    const { left, bottom } = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = { message, x: left, y: bottom };
   }
 </script>
+
+<svelte:window onfocus={() => (windowFocused = true)} onblur={() => (windowFocused = false)} />
 
 <div class="scroller" bind:this={scroller} {onscroll}>
   <div class="log" role="log" aria-live="polite" aria-label="Messages">
     {#if thread?.loaded && !thread.hasMore}
       <div class="start">
-        <Avatar name={chat.title(conversation)} />
-        <p>This is the beginning of your conversation with <strong>{chat.title(conversation)}</strong>.</p>
+        <Avatar name={chat.title(conversation)} group={conversation.kind === "group"} />
+        <p>
+          This is the beginning of {conversation.kind === "group" ? "" : "your conversation with "}<strong
+            >{chat.title(conversation)}</strong
+          >.
+        </p>
       </div>
     {:else if thread?.loading}
       <p class="note">Loading…</p>
@@ -104,8 +144,31 @@
             </time>
           </header>
           {#each group.messages as message (message.id)}
-            <div class="message" class:sending={message.status === "sending"} title={formatFullTime(message.createdAt)}>
-              <div class="markdown">{@html renderMarkdown(message.content)}</div>
+            <!-- The menu is also behind the button, for keyboards. -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="message"
+              class:sending={message.status === "sending"}
+              title={formatFullTime(message.createdAt)}
+              oncontextmenu={(e) => oncontextmenu(e, message)}
+            >
+              {#if editingId === message.id}
+                <MessageEditor {message} onclose={() => (editingId = null)} />
+              {:else}
+                <div class="markdown">{@html renderMarkdown(message.content)}</div>
+                {#if message.editedAt}
+                  <span class="edited" title="Edited {formatFullTime(message.editedAt)}">edited</span>
+                {/if}
+              {/if}
+              {#if canChange(message)}
+                <button
+                  class="more"
+                  class:open={menu?.message.id === message.id}
+                  onclick={(e) => openMenu(e, message)}
+                  aria-label="Message options"
+                  aria-haspopup="menu"><Icon name="more" size={16} /></button
+                >
+              {/if}
               {#if message.status === "failed"}
                 <p class="failed">
                   Not sent.
@@ -120,6 +183,36 @@
     {/each}
   </div>
 </div>
+
+{#if menu}
+  {@const { message, x, y } = menu}
+  <ContextMenu
+    {x}
+    {y}
+    onclose={() => (menu = null)}
+    items={[
+      { label: "Edit", icon: "edit", action: () => (editingId = message.id) },
+      {
+        label: "Delete",
+        icon: "trash",
+        action: () => {
+          deleting = message;
+          confirmingDelete = true;
+        },
+      },
+    ]}
+  />
+{/if}
+
+<ConfirmDialog
+  bind:open={confirmingDelete}
+  title="Delete message?"
+  text="It will be gone for everyone in this conversation. This can't be undone."
+  action="Delete"
+  onconfirm={async () => {
+    if (deleting) await chat.deleteMessage(deleting);
+  }}
+/>
 
 <style>
   .scroller {
@@ -195,7 +288,36 @@
   }
 
   .message {
+    position: relative;
     overflow-wrap: anywhere;
+  }
+
+  .edited {
+    display: block;
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+  }
+
+  .more {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    background: var(--surface-2);
+    color: var(--text-2);
+    opacity: 0;
+  }
+
+  .message:hover .more,
+  .more:focus-visible,
+  .more.open {
+    opacity: 1;
   }
 
   .sending {

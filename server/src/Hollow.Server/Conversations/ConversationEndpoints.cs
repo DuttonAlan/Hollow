@@ -3,6 +3,7 @@ using Hollow.Server.Auth;
 using Hollow.Server.Data;
 using Hollow.Server.Data.Entities;
 using Hollow.Server.Gateway;
+using Hollow.Server.Users;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,13 +13,14 @@ public sealed record CreateDirectRequest(Guid UserId);
 
 public sealed record SendMessageRequest(string? Content, string? Nonce);
 
+public sealed record MarkReadRequest(Guid MessageId);
+
 /// <summary>
 /// Conversations and their messages. Conversations the caller is not a member of answer 404,
 /// so their existence isn't revealed.
 /// </summary>
 public static class ConversationEndpoints
 {
-    public const int MaxContentLength = 4000;
     public const int MaxNonceLength = 64;
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 100;
@@ -30,6 +32,7 @@ public static class ConversationEndpoints
         group.MapPost("/direct", OpenDirectAsync);
         group.MapGet("/{id:guid}/messages", GetMessagesAsync);
         group.MapPost("/{id:guid}/messages", SendMessageAsync);
+        group.MapPost("/{id:guid}/read", MarkReadAsync);
         return app;
     }
 
@@ -111,14 +114,23 @@ public static class ConversationEndpoints
         var newestFirst = await query
             .OrderByDescending(m => m.Id)
             .Take(take + 1)
-            .Select(m => new MessageDto(m.Id, m.ConversationId, m.AuthorId, m.Content, m.CreatedAt, null))
+            .Select(m => new MessageDto(m.Id, m.ConversationId, m.AuthorId, m.Content, m.CreatedAt, m.EditedAt, null))
             .ToListAsync(ct);
 
         var hasMore = newestFirst.Count > take;
         var page = newestFirst.Take(take).Reverse().ToList();
-        return TypedResults.Ok(new MessagePage(page, hasMore));
+
+        var authorIds = page.Select(m => m.AuthorId).Distinct().ToList();
+        var authors = await db.Users.AsNoTracking()
+            .Where(u => authorIds.Contains(u.Id))
+            .Select(u => new UserDto(u.Id, u.Username, u.DisplayName))
+            .ToListAsync(ct);
+        return TypedResults.Ok(new MessagePage(page, authors, hasMore));
     }
 
+    /// <summary>
+    /// Sends a message. The sender has then read the conversation up to it.
+    /// </summary>
     private static async Task<Results<Created<MessageDto>, NotFound, ValidationProblem>> SendMessageAsync(
         Guid id, SendMessageRequest request, HttpContext http, HollowDbContext db, ConnectionRegistry gateway, CancellationToken ct)
     {
@@ -130,9 +142,9 @@ public static class ConversationEndpoints
 
         var content = (request.Content ?? "").Trim();
         var errors = new Dictionary<string, string[]>();
-        if (content.Length is 0 or > MaxContentLength)
+        if (MessageEndpoints.ContentError(content) is { } contentError)
         {
-            errors["content"] = [$"Use 1–{MaxContentLength} characters."];
+            errors["content"] = [contentError];
         }
 
         if (request.Nonce?.Length > MaxNonceLength)
@@ -154,14 +166,42 @@ public static class ConversationEndpoints
             await db.Conversations
                 .Where(c => c.Id == id)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastActivityAt, message.CreatedAt), ct);
+            await db.AdvanceReadPositionAsync(id, userId, message.Id, ct);
             await transaction.CommitAsync(ct);
         }
 
-        var dto = new MessageDto(message.Id, id, userId, message.Content, message.CreatedAt, request.Nonce);
-        var memberIds = await db.ConversationMembers.Where(m => m.ConversationId == id).Select(m => m.UserId).ToListAsync(ct);
+        var dto = new MessageDto(message.Id, id, userId, message.Content, message.CreatedAt, Nonce: request.Nonce);
+        var memberIds = await db.MemberIdsAsync(id, ct);
         await gateway.SendToUsersAsync(memberIds, GatewayEnvelope.Create(GatewayEvents.MessageCreated, dto), CancellationToken.None);
 
         return TypedResults.Created($"/conversations/{id}/messages/{message.Id}", dto);
+    }
+
+    /// <summary>
+    /// Marks everything up to the message as read. The position only moves forward, and only to a message that
+    /// exists, so a message that was just deleted still marks the ones before it.
+    /// </summary>
+    private static async Task<Results<NoContent, NotFound>> MarkReadAsync(
+        Guid id, MarkReadRequest request, HttpContext http, HollowDbContext db, ConnectionRegistry gateway, CancellationToken ct)
+    {
+        var userId = http.User.GetUserId();
+        if (!await db.IsMemberAsync(id, userId, ct))
+        {
+            return TypedResults.NotFound();
+        }
+
+        var newest = await db.Messages
+            .Where(m => m.ConversationId == id && m.Id.CompareTo(request.MessageId) <= 0)
+            .OrderByDescending(m => m.Id)
+            .Select(m => (Guid?)m.Id)
+            .FirstOrDefaultAsync(ct);
+        if (newest is { } messageId && await db.AdvanceReadPositionAsync(id, userId, messageId, ct))
+        {
+            // The user's other devices clear their badge too.
+            await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, id, [userId]);
+        }
+
+        return TypedResults.NoContent();
     }
 
     private static string DirectKey(Guid a, Guid b) => a.CompareTo(b) < 0 ? $"{a}:{b}" : $"{b}:{a}";

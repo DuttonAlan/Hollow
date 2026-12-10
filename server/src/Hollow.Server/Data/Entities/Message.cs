@@ -17,5 +17,10 @@ public class Message
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
+    /// <summary>
+    /// Time of the latest edit, or null if the message was never edited.
+    /// </summary>
+    public DateTimeOffset? EditedAt { get; set; }
+
     public ICollection<Attachment> Attachments { get; } = [];
 }

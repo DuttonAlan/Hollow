@@ -7,16 +7,20 @@ export const DEFAULT_SERVER_URL = "http://localhost:5080";
 
 export interface Settings {
   serverUrl: string;
+  /** The sidebar lists groups and direct messages in their own categories, or all in one list. */
+  conversationList: "separate" | "together";
 }
+
+const DEFAULTS: Settings = { serverUrl: DEFAULT_SERVER_URL, conversationList: "separate" };
 
 function load(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { serverUrl: DEFAULT_SERVER_URL, ...JSON.parse(raw) };
+    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
   } catch {
     // Corrupt or unavailable storage: fall back to defaults.
   }
-  return { serverUrl: DEFAULT_SERVER_URL };
+  return { ...DEFAULTS };
 }
 
 export const settings: Settings = $state(load());
@@ -30,8 +34,10 @@ export function hasSavedServer(): boolean {
   }
 }
 
-export function saveSettings(next: Settings) {
-  settings.serverUrl = normalizeServerUrl(next.serverUrl);
+/** Changes the given settings and keeps the others. */
+export function saveSettings(changes: Partial<Settings>) {
+  Object.assign(settings, changes);
+  settings.serverUrl = normalizeServerUrl(settings.serverUrl);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
 }
 
