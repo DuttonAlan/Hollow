@@ -37,7 +37,7 @@
     font-size: var(--font-size-lg);
     line-height: var(--line-height-lg);
     font-weight: 600;
-    color: var(--accent);
+    letter-spacing: -0.01em;
   }
 
   /* Shared by the server, login and register forms. */

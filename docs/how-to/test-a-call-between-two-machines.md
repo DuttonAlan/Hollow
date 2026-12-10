@@ -36,7 +36,7 @@ For screen sharing, allow Hollow under **System Settings → Privacy & Security 
 On both machines:
 
 1. Sign in with the server address `http://<host-ip>:5080`. You can use the same account on both.
-2. Open **Test call**.
+2. Open **Settings** and follow **Test call** under **Developer**.
 3. Set **LiveKit URL** to `ws://<host-ip>:7880`.
 4. Use the same **Room** and a different **Identity** on each machine.
 5. Leave **Token** empty. The view signs one with the development key `devkey` and secret `secret`.

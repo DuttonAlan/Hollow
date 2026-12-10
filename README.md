@@ -53,7 +53,7 @@ The server listens on `http://localhost:5080` and applies database migrations on
 On a server without accounts, the log shows a bootstrap invite code:
 
 ```
-warn: Hollow.Server.Invites.BootstrapInvite[…] No accounts yet. Register the first (admin) account with invite code K7QF-M2XA-9PRT
+warn: Hollow.Server.Services.Background.BootstrapInvite[…] No accounts yet. Register the first (admin) account with invite code K7QF-M2XA-9PRT
 ```
 
 Register with it in the client to become the admin, then create invites for friends under **Settings → Invites**. Each code works once.

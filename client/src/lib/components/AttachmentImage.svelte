@@ -51,6 +51,7 @@
     max-width: 100%;
     height: auto;
     padding: 0;
+    border: none;
     overflow: hidden;
   }
 

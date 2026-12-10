@@ -82,7 +82,7 @@
     </button>
     <textarea bind:this={field} bind:value={text} {onkeydown} {placeholder} rows="1" maxlength={MAX_LENGTH} aria-label="Message"
     ></textarea>
-    <button type="submit" class="send" disabled={!canSend} aria-label="Send" title={uploaded ? "Send (Enter)" : "Wait until all files are uploaded"}>
+    <button type="submit" class="send primary" disabled={!canSend} aria-label="Send" title={uploaded ? "Send (Enter)" : "Wait until all files are uploaded"}>
       <Icon name="send" />
     </button>
   </div>
@@ -91,9 +91,10 @@
 <style>
   .composer {
     margin: 0 var(--space-24) var(--space-24);
-    padding: var(--space-4);
+    /* With the border, one line of text makes it 56px tall. */
+    padding: calc(var(--space-8) - 1px);
     border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     background: var(--surface-2);
   }
 
@@ -104,14 +105,14 @@
   }
 
   .composer:focus-within {
-    border-color: var(--line-strong);
+    border-color: var(--accent);
   }
 
   textarea {
     flex: 1;
     min-width: 0;
     min-height: var(--line-height-md);
-    margin: var(--space-4) 0 6px;
+    margin: var(--space-8) 0;
     padding: 0;
     border: none;
     outline: none;
@@ -129,23 +130,19 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    flex-shrink: 0;
+    width: var(--control);
     padding: 0;
-    border: none;
-    background: none;
   }
 
   .attach {
+    border-color: transparent;
+    background: none;
     color: var(--text-2);
   }
 
-  .send {
-    color: var(--accent);
-  }
-
-  .attach:hover,
-  .send:hover:not(:disabled) {
+  .attach:hover {
     background: var(--hover);
+    color: var(--text);
   }
 </style>

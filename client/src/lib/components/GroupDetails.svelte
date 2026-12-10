@@ -81,7 +81,7 @@
   <ul>
     {#each conversation.members as member (member.id)}
       <li>
-        <Avatar name={member.displayName} size={32} />
+        <Avatar id={member.id} name={member.displayName} size={32} />
         <span class="names">
           <span class="display">{member.displayName}{member.id === session.user?.id ? " (you)" : ""}</span>
           <span class="username">@{member.username}</span>

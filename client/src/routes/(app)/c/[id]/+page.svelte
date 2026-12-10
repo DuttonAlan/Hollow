@@ -86,7 +86,7 @@
   header {
     display: flex;
     align-items: center;
-    gap: var(--space-8);
+    gap: var(--space-16);
     flex-shrink: 0;
     height: 64px;
     padding: 0 var(--space-24);

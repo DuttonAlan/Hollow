@@ -10,7 +10,7 @@
 </script>
 
 <div class="card">
-  <Icon name="file" />
+  <span class="icon"><Icon name="file" size={24} /></span>
   <div class="text">
     <span class="name" title={file.fileName}>{file.fileName}</span>
     <span class="detail" class:failed={download === "failed"} role="status">
@@ -32,14 +32,19 @@
   .card {
     display: flex;
     align-items: center;
-    gap: var(--space-8);
-    width: 320px;
+    gap: var(--space-16);
+    width: 360px;
     max-width: 100%;
     padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
     border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     background: var(--surface-2);
     color: var(--text-2);
+  }
+
+  .icon {
+    display: flex;
+    color: var(--accent);
   }
 
   .text {
@@ -52,6 +57,7 @@
   .name {
     overflow: hidden;
     color: var(--text);
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -74,10 +80,11 @@
     padding: 0;
     border-color: transparent;
     background: none;
-    color: var(--accent);
+    color: var(--text-2);
   }
 
   button:hover:not(:disabled) {
     background: var(--hover);
+    color: var(--text);
   }
 </style>

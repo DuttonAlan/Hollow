@@ -30,6 +30,17 @@
   --bad: #ff9b91;
   --bad-soft: #3a1c1c;
   --on-bad: #111111;
+
+  /* Avatars, picked by ID. The same in every appearance, so people stay recognizable. */
+  --avatar-1: #c2703d;
+  --avatar-2: #b0567a;
+  --avatar-3: #3f7fa6;
+  --avatar-4: #5d6b63;
+  --avatar-5: #6b5b95;
+  --avatar-group-1: #3d5a47;
+  --avatar-group-2: #5a4a3a;
+  --avatar-group-3: #3a4656;
+  --on-avatar: #ffffff;
 }
 
 [data-appearance="light"] {

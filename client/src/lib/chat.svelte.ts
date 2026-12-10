@@ -76,6 +76,11 @@ class Chat {
     return conversation.name ?? this.partner(conversation)?.displayName ?? "Conversation";
   }
 
+  /** Whose avatar stands for the conversation: the group's own, or the other person's. */
+  avatarId(conversation: Conversation): string {
+    return conversation.kind === "group" ? conversation.id : (this.partner(conversation)?.id ?? conversation.id);
+  }
+
   isOwner(conversation: Conversation): boolean {
     return !!session.user && conversation.ownerId === session.user.id;
   }

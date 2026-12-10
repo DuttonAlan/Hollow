@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { chat, type ChatMessage } from "#lib/chat.svelte.ts";
-  import { formatFullTime, formatMessageTime } from "#lib/format.ts";
+  import { formatDay, formatFullTime, formatTime, sameDay } from "#lib/format.ts";
   import { renderMarkdown } from "#lib/markdown.ts";
   import { session } from "#lib/session.svelte.ts";
   import { isImage, type Conversation, type ImageAttachment } from "#lib/types.ts";
@@ -16,7 +16,7 @@
 
   let { conversation }: { conversation: Conversation } = $props();
 
-  /** Messages from one sender in a row, each at most this long after the previous one, share a header. */
+  /** Messages from one sender in a row on the same day, each at most this long after the previous one, share a header. */
   const GROUP_GAP_MS = 5 * 60_000;
   /** Start loading older messages this close to the top. */
   const LOAD_OLDER_PX = 400;
@@ -34,15 +34,17 @@
   const thread = $derived(chat.threads[conversation.id]);
 
   const groups = $derived.by(() => {
-    const result: { authorId: string; messages: ChatMessage[] }[] = [];
+    const result: { authorId: string; messages: ChatMessage[]; startsDay: boolean }[] = [];
     let previous: ChatMessage | undefined;
     for (const message of thread?.messages ?? []) {
+      const startsDay = !previous || !sameDay(new Date(message.createdAt), new Date(previous.createdAt));
       const sameGroup =
         previous &&
+        !startsDay &&
         previous.authorId === message.authorId &&
         Date.parse(message.createdAt) - Date.parse(previous.createdAt) < GROUP_GAP_MS;
       if (sameGroup) result[result.length - 1].messages.push(message);
-      else result.push({ authorId: message.authorId, messages: [message] });
+      else result.push({ authorId: message.authorId, messages: [message], startsDay });
       previous = message;
     }
     return result;
@@ -119,7 +121,7 @@
   <div class="log" role="log" aria-live="polite" aria-label="Messages">
     {#if thread?.loaded && !thread.hasMore}
       <div class="start">
-        <Avatar name={chat.title(conversation)} group={conversation.kind === "group"} />
+        <Avatar id={chat.avatarId(conversation)} name={chat.title(conversation)} group={conversation.kind === "group"} />
         <p>
           This is the beginning of {conversation.kind === "group" ? "" : "your conversation with "}<strong
             >{chat.title(conversation)}</strong
@@ -138,13 +140,14 @@
     {/if}
 
     {#each groups as group (group.messages[0].id)}
+      {#if group.startsDay}<div class="day">{formatDay(group.messages[0].createdAt)}</div>{/if}
       <article class="group">
-        <Avatar name={authorName(group.authorId)} />
+        <Avatar id={group.authorId} name={authorName(group.authorId)} />
         <div class="body">
           <header>
             <span class="author">{authorName(group.authorId)}</span>
             <time datetime={group.messages[0].createdAt} title={formatFullTime(group.messages[0].createdAt)}>
-              {formatMessageTime(group.messages[0].createdAt)}
+              {formatTime(group.messages[0].createdAt)}
             </time>
           </header>
           {#each group.messages as message (message.id)}
@@ -248,14 +251,14 @@
     flex-direction: column;
     justify-content: flex-end;
     min-height: 100%;
-    padding: var(--space-16) 0;
+    padding: var(--space-16) var(--space-24);
   }
 
   .start {
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
-    padding: var(--space-24) var(--space-24) var(--space-16);
+    padding: var(--space-24) var(--space-8) var(--space-16);
     color: var(--text-2);
   }
 
@@ -265,7 +268,7 @@
   }
 
   .note {
-    padding: var(--space-8) var(--space-24);
+    padding: var(--space-8);
     color: var(--text-2);
     font-size: var(--font-size-sm);
     line-height: var(--line-height-sm);
@@ -276,10 +279,29 @@
     color: var(--bad);
   }
 
+  .day {
+    display: flex;
+    align-items: center;
+    gap: var(--space-16);
+    padding: var(--space-8) 0;
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+  }
+
+  .day::before,
+  .day::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+  }
+
   .group {
     display: flex;
     gap: var(--space-16);
-    padding: var(--space-8) var(--space-24);
+    padding: var(--space-8);
+    border-radius: var(--radius-sm);
   }
 
   .group:hover {
@@ -320,8 +342,9 @@
   }
 
   .images,
-  .file {
-    padding: var(--space-4) 0;
+  .file,
+  .message:has(.images, .file) + .message {
+    margin-top: var(--space-8);
   }
 
   .edited {
