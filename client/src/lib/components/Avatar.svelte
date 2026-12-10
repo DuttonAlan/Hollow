@@ -1,11 +1,37 @@
 <script lang="ts">
-  import { initials } from "#lib/format.ts";
+  import { initial } from "#lib/format.ts";
 
-  /** Groups get rounded squares, people circles. */
-  let { name, size = 40, group = false }: { name: string; size?: 32 | 40; group?: boolean } = $props();
+  interface Props {
+    /** Of the user or group. Picks the color, so it stays the same when the name changes. */
+    id: string;
+    name: string;
+    size?: 24 | 32 | 40;
+    /** Groups get rounded squares, people circles. */
+    group?: boolean;
+  }
+
+  let { id, name, size = 40, group = false }: Props = $props();
+
+  // As many as there are --avatar-* and --avatar-group-* colors in appearances.css.
+  const PERSON_COLORS = 5;
+  const GROUP_COLORS = 3;
+
+  const color = $derived.by(() => {
+    let hash = 0;
+    for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    return group ? `--avatar-group-${(hash % GROUP_COLORS) + 1}` : `--avatar-${(hash % PERSON_COLORS) + 1}`;
+  });
 </script>
 
-<span class="avatar" class:small={size === 32} class:group aria-hidden="true">{initials(name)}</span>
+<span
+  class="avatar"
+  class:large={size === 40}
+  class:group
+  style:width="{size}px"
+  style:height="{size}px"
+  style:background="var({color})"
+  aria-hidden="true">{initial(name)}</span
+>
 
 <style>
   .avatar {
@@ -13,24 +39,20 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    width: 40px;
-    height: 40px;
     border-radius: 50%;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    color: var(--text-2);
+    color: var(--on-avatar);
     font-size: var(--font-size-sm);
     line-height: var(--line-height-sm);
     font-weight: 600;
     user-select: none;
   }
 
-  .group {
-    border-radius: var(--radius-sm);
+  .large {
+    font-size: var(--font-size-md);
+    line-height: var(--line-height-md);
   }
 
-  .small {
-    width: 32px;
-    height: 32px;
+  .group {
+    border-radius: var(--radius-sm);
   }
 </style>

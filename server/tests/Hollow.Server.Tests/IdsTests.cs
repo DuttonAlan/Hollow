@@ -1,4 +1,4 @@
-using Hollow.Server.Data;
+using Hollow.Server.Infrastructure.Data;
 
 namespace Hollow.Server.Tests;
 

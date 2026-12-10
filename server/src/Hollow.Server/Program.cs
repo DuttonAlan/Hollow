@@ -1,11 +1,11 @@
-using Hollow.Server.Api;
-using Hollow.Server.Auth;
-using Hollow.Server.Conversations;
-using Hollow.Server.Data;
-using Hollow.Server.Gateway;
-using Hollow.Server.Health;
-using Hollow.Server.Invites;
-using Hollow.Server.Users;
+using Hollow.Server.Contracts;
+using Hollow.Server.Controllers.Filters;
+using Hollow.Server.Infrastructure.Auth;
+using Hollow.Server.Infrastructure.Data;
+using Hollow.Server.Infrastructure.Gateway;
+using Hollow.Server.Infrastructure.Health;
+using Hollow.Server.Infrastructure.Storage;
+using Hollow.Server.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,8 +13,16 @@ builder.Services.AddHollowDatabase(builder.Configuration);
 builder.Services.AddHollowHealthChecks();
 builder.Services.AddGateway(builder.Configuration);
 builder.Services.AddHollowAuth(builder.Configuration);
+builder.Services.AddFileStorage(builder.Configuration);
+builder.Services.AddHollowServices();
 builder.Services.AddProblemDetails();
-builder.Services.ConfigureHttpJsonOptions(o => HollowJson.Configure(o.SerializerOptions));
+builder.Services.AddControllers(o => o.Filters.Add<ServiceExceptionFilter>())
+    .AddJsonOptions(o =>
+    {
+        HollowJson.Configure(o.JsonSerializerOptions);
+        // Parser messages name .NET types.
+        o.AllowInputFormatterExceptionMessages = false;
+    });
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
@@ -32,12 +40,7 @@ app.UseRateLimiter();
 
 app.MapHollowHealthChecks();
 app.UseGateway();
-app.MapAuthEndpoints();
-app.MapInviteEndpoints();
-app.MapUserEndpoints();
-app.MapConversationEndpoints();
-app.MapGroupEndpoints();
-app.MapMessageEndpoints();
+app.MapControllers();
 
 await app.RunAsync();
 

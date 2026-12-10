@@ -1,19 +1,22 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { chat, type ChatMessage } from "#lib/chat.svelte.ts";
-  import { formatFullTime, formatMessageTime } from "#lib/format.ts";
+  import { formatDay, formatFullTime, formatTime, sameDay } from "#lib/format.ts";
   import { renderMarkdown } from "#lib/markdown.ts";
   import { session } from "#lib/session.svelte.ts";
-  import type { Conversation } from "#lib/types.ts";
+  import { isImage, type Conversation, type ImageAttachment } from "#lib/types.ts";
+  import AttachmentImage from "./AttachmentImage.svelte";
   import Avatar from "./Avatar.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import ContextMenu from "./ContextMenu.svelte";
+  import FileCard from "./FileCard.svelte";
   import Icon from "./Icon.svelte";
+  import Lightbox from "./Lightbox.svelte";
   import MessageEditor from "./MessageEditor.svelte";
 
   let { conversation }: { conversation: Conversation } = $props();
 
-  /** Messages from one sender in a row, each at most this long after the previous one, share a header. */
+  /** Messages from one sender in a row on the same day, each at most this long after the previous one, share a header. */
   const GROUP_GAP_MS = 5 * 60_000;
   /** Start loading older messages this close to the top. */
   const LOAD_OLDER_PX = 400;
@@ -26,19 +29,22 @@
   let editingId = $state<string | null>(null);
   let deleting = $state<ChatMessage | null>(null);
   let confirmingDelete = $state(false);
+  let viewing = $state<ImageAttachment | null>(null);
 
   const thread = $derived(chat.threads[conversation.id]);
 
   const groups = $derived.by(() => {
-    const result: { authorId: string; messages: ChatMessage[] }[] = [];
+    const result: { authorId: string; messages: ChatMessage[]; startsDay: boolean }[] = [];
     let previous: ChatMessage | undefined;
     for (const message of thread?.messages ?? []) {
+      const startsDay = !previous || !sameDay(new Date(message.createdAt), new Date(previous.createdAt));
       const sameGroup =
         previous &&
+        !startsDay &&
         previous.authorId === message.authorId &&
         Date.parse(message.createdAt) - Date.parse(previous.createdAt) < GROUP_GAP_MS;
       if (sameGroup) result[result.length - 1].messages.push(message);
-      else result.push({ authorId: message.authorId, messages: [message] });
+      else result.push({ authorId: message.authorId, messages: [message], startsDay });
       previous = message;
     }
     return result;
@@ -115,7 +121,7 @@
   <div class="log" role="log" aria-live="polite" aria-label="Messages">
     {#if thread?.loaded && !thread.hasMore}
       <div class="start">
-        <Avatar name={chat.title(conversation)} group={conversation.kind === "group"} />
+        <Avatar id={chat.avatarId(conversation)} name={chat.title(conversation)} group={conversation.kind === "group"} />
         <p>
           This is the beginning of {conversation.kind === "group" ? "" : "your conversation with "}<strong
             >{chat.title(conversation)}</strong
@@ -134,13 +140,14 @@
     {/if}
 
     {#each groups as group (group.messages[0].id)}
+      {#if group.startsDay}<div class="day">{formatDay(group.messages[0].createdAt)}</div>{/if}
       <article class="group">
-        <Avatar name={authorName(group.authorId)} />
+        <Avatar id={group.authorId} name={authorName(group.authorId)} />
         <div class="body">
           <header>
             <span class="author">{authorName(group.authorId)}</span>
             <time datetime={group.messages[0].createdAt} title={formatFullTime(group.messages[0].createdAt)}>
-              {formatMessageTime(group.messages[0].createdAt)}
+              {formatTime(group.messages[0].createdAt)}
             </time>
           </header>
           {#each group.messages as message (message.id)}
@@ -155,11 +162,23 @@
               {#if editingId === message.id}
                 <MessageEditor {message} onclose={() => (editingId = null)} />
               {:else}
-                <div class="markdown">{@html renderMarkdown(message.content)}</div>
+                {#if message.content}
+                  <div class="markdown">{@html renderMarkdown(message.content)}</div>
+                {/if}
                 {#if message.editedAt}
                   <span class="edited" title="Edited {formatFullTime(message.editedAt)}">edited</span>
                 {/if}
               {/if}
+              {#if message.attachments.some(isImage)}
+                <div class="images">
+                  {#each message.attachments.filter(isImage) as image (image.id)}
+                    <AttachmentImage {image} onopen={() => (viewing = image)} />
+                  {/each}
+                </div>
+              {/if}
+              {#each message.attachments.filter((a) => !isImage(a)) as file (file.id)}
+                <div class="file"><FileCard {file} /></div>
+              {/each}
               {#if canChange(message)}
                 <button
                   class="more"
@@ -204,6 +223,10 @@
   />
 {/if}
 
+{#if viewing}
+  <Lightbox image={viewing} onclose={() => (viewing = null)} />
+{/if}
+
 <ConfirmDialog
   bind:open={confirmingDelete}
   title="Delete message?"
@@ -228,14 +251,14 @@
     flex-direction: column;
     justify-content: flex-end;
     min-height: 100%;
-    padding: var(--space-16) 0;
+    padding: var(--space-16) var(--space-24);
   }
 
   .start {
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
-    padding: var(--space-24) var(--space-24) var(--space-16);
+    padding: var(--space-24) var(--space-8) var(--space-16);
     color: var(--text-2);
   }
 
@@ -245,7 +268,7 @@
   }
 
   .note {
-    padding: var(--space-8) var(--space-24);
+    padding: var(--space-8);
     color: var(--text-2);
     font-size: var(--font-size-sm);
     line-height: var(--line-height-sm);
@@ -256,10 +279,29 @@
     color: var(--bad);
   }
 
+  .day {
+    display: flex;
+    align-items: center;
+    gap: var(--space-16);
+    padding: var(--space-8) 0;
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+  }
+
+  .day::before,
+  .day::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+  }
+
   .group {
     display: flex;
     gap: var(--space-16);
-    padding: var(--space-8) var(--space-24);
+    padding: var(--space-8);
+    border-radius: var(--radius-sm);
   }
 
   .group:hover {
@@ -290,6 +332,19 @@
   .message {
     position: relative;
     overflow-wrap: anywhere;
+  }
+
+  .images {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-8);
+  }
+
+  .images,
+  .file,
+  .message:has(.images, .file) + .message {
+    margin-top: var(--space-8);
   }
 
   .edited {

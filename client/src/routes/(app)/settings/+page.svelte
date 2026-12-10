@@ -179,6 +179,11 @@
       {/if}
     </form>
   </section>
+
+  <section>
+    <h2>Developer</h2>
+    <a class="row link" href="/dev/call"><Icon name="call" /> Test call</a>
+  </section>
 </div>
 
 <style>
@@ -222,11 +227,16 @@
     min-width: 0;
   }
 
+  .link {
+    align-self: flex-start;
+    height: var(--control);
+  }
+
   .account {
     justify-content: space-between;
     padding: var(--space-8) var(--space-16);
     border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
   }
 
   .who {
@@ -240,7 +250,7 @@
 
   .options {
     border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
   }
 
   .option {
@@ -278,7 +288,7 @@
     padding: 0;
     list-style: none;
     border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
   }
 
   .invites li {

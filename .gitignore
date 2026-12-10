@@ -17,6 +17,9 @@ obj/
 *.user
 TestResults/
 
+# Files uploaded to a local server
+server/src/Hollow.Server/storage/
+
 # Node / SvelteKit
 node_modules/
 .svelte-kit/

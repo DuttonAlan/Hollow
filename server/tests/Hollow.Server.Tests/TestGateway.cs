@@ -1,7 +1,7 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using Hollow.Server.Gateway;
+using Hollow.Server.Infrastructure.Gateway;
 using Microsoft.AspNetCore.TestHost;
 
 namespace Hollow.Server.Tests;

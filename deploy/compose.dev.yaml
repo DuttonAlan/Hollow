@@ -40,6 +40,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Hollow: Host=postgres;Port=5432;Database=hollow;Username=hollow;Password=${POSTGRES_PASSWORD:-hollow}
       Database__MigrateOnStartup: "true"
+    volumes:
+      - server-data:/data
     ports:
       - "5080:8080"
     depends_on:
@@ -48,3 +50,4 @@ services:
 
 volumes:
   postgres-data:
+  server-data:

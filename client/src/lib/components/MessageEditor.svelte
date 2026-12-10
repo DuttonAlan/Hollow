@@ -14,6 +14,8 @@
   // svelte-ignore state_referenced_locally
   let text = $state(message.content);
   let busy = $state(false);
+  // Files can stand on their own, so their text may be removed.
+  const canSave = $derived(!busy && (text.trim().length > 0 || message.attachments.length > 0));
   let error = $state<string | null>(null);
   let field: HTMLTextAreaElement;
 
@@ -30,7 +32,7 @@
 
   async function save() {
     const content = text.trim();
-    if (!content || busy) return;
+    if (!canSave) return;
     if (content === message.content) return onclose();
     busy = true;
     error = null;
@@ -65,7 +67,7 @@
   <textarea bind:this={field} bind:value={text} {onkeydown} rows="1" maxlength={MAX_LENGTH} aria-label="Edit message"></textarea>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <div class="actions">
-    <button type="submit" class="primary" disabled={busy || !text.trim()}>Save</button>
+    <button type="submit" class="primary" disabled={!canSave}>Save</button>
     <button type="button" onclick={onclose}>Cancel</button>
   </div>
 </form>

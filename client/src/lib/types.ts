@@ -10,11 +10,39 @@ export interface CurrentUser extends User {
   isAdmin: boolean;
 }
 
+export interface Attachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  /** In pixels, and only set for images that have a thumbnail. */
+  width: number | null;
+  height: number | null;
+}
+
+/** An attachment that can be shown in place. */
+export interface ImageAttachment extends Attachment {
+  width: number;
+  height: number;
+}
+
+export function isImage(attachment: Attachment): attachment is ImageAttachment {
+  return attachment.width !== null && attachment.height !== null;
+}
+
+export interface DownloadLink {
+  /** Relative to the server's address. */
+  url: string;
+  expiresAt: string;
+}
+
 export interface Message {
   id: string;
   conversationId: string;
   authorId: string;
+  /** May be empty if there are attachments. */
   content: string;
+  attachments: Attachment[];
   createdAt: string;
   /** Time of the latest edit, or null if it was never edited. */
   editedAt: string | null;
@@ -61,6 +89,8 @@ export interface Invite {
 export interface ReadyData {
   user: CurrentUser;
   conversations: Conversation[];
+  /** Largest file the server accepts. */
+  maxAttachmentBytes: number;
 }
 
 export interface MemberAddedData {

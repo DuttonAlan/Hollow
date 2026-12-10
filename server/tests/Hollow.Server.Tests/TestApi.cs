@@ -1,5 +1,5 @@
 using System.Net.Http.Json;
-using Hollow.Server.Conversations;
+using Hollow.Server.Contracts;
 
 namespace Hollow.Server.Tests;
 
@@ -18,6 +18,24 @@ public static class TestApi
     public static Task<MessageDto> SendAsync(this TestUser user, Guid conversationId, string content) =>
         ReadAsync<MessageDto>(user.Client.PostAsJsonAsync(
             $"/conversations/{conversationId}/messages", new SendMessageRequest(content, null)));
+
+    public static Task<HttpResponseMessage> TrySendFilesAsync(
+        this TestUser user, Guid conversationId, string content, params Guid[] attachmentIds) =>
+        user.Client.PostAsJsonAsync(
+            $"/conversations/{conversationId}/messages", new SendMessageRequest(content, null, attachmentIds));
+
+    public static Task<MessageDto> SendFilesAsync(
+        this TestUser user, Guid conversationId, string content, params Guid[] attachmentIds) =>
+        ReadAsync<MessageDto>(user.TrySendFilesAsync(conversationId, content, attachmentIds));
+
+    public static async Task<HttpResponseMessage> TryUploadAsync(this TestUser user, string fileName, byte[] content)
+    {
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(content), "file", fileName } };
+        return await user.Client.PostAsync(new Uri("/attachments", UriKind.Relative), form);
+    }
+
+    public static Task<AttachmentDto> UploadAsync(this TestUser user, string fileName, byte[] content) =>
+        ReadAsync<AttachmentDto>(user.TryUploadAsync(fileName, content));
 
     public static async Task<List<ConversationDto>> ListAsync(this TestUser user) =>
         (await user.Client.GetFromJsonAsync<List<ConversationDto>>("/conversations", TestJson.Options))!;

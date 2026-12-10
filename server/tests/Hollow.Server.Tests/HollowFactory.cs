@@ -1,9 +1,9 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using Hollow.Server.Auth;
-using Hollow.Server.Data;
-using Hollow.Server.Data.Entities;
-using Hollow.Server.Invites;
+using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Data;
+using Hollow.Server.Infrastructure.Data.Entities;
+using Hollow.Server.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +20,12 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
 {
     private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(StartContainerAsync);
 
+    /// <summary>
+    /// The upload limit tests run with.
+    /// </summary>
+    public const int MaxFileBytes = 1024 * 1024;
+
+    private readonly string _storagePath = Path.Combine(Path.GetTempPath(), $"hollow-test-{Guid.NewGuid():N}");
     private string _connectionString = "";
     private int _userCounter;
 
@@ -32,7 +38,19 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
         }.ConnectionString;
     }
 
-    Task IAsyncLifetime.DisposeAsync() => DisposeAsync().AsTask();
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        await DisposeAsync();
+        if (Directory.Exists(_storagePath))
+        {
+            Directory.Delete(_storagePath, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Every file in the server's storage folder.
+    /// </summary>
+    public string[] StoredFiles() => Directory.GetFiles(_storagePath, "*", SearchOption.AllDirectories);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -41,6 +59,8 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Auth:SigningKey", "hollow-test-signing-key-0123456789abcdef");
         builder.UseSetting("Auth:RateLimitPerMinute", "100000");
+        builder.UseSetting("Attachments:Path", _storagePath);
+        builder.UseSetting("Attachments:MaxFileBytes", $"{MaxFileBytes}");
     }
 
     public async Task<T> WithDbAsync<T>(Func<HollowDbContext, Task<T>> action)

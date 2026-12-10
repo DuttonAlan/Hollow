@@ -19,7 +19,7 @@ docker compose -f deploy/compose.dev.yaml up -d
 dotnet run --project src/Hollow.Server
 dotnet test
 dotnet tool restore
-dotnet ef migrations add <Name> --project src/Hollow.Server --output-dir Data/Migrations
+dotnet ef migrations add <Name> --project src/Hollow.Server --output-dir Infrastructure/Data/Migrations
 
 # Client, from client/
 npm run tauri dev     # desktop app with hot reload
@@ -36,16 +36,21 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - Configuration order: `appsettings.json` → `appsettings.{Environment}.json` → environment variables (`Section__Key`). The development connection string is in `appsettings.Development.json`; the project doesn't use user secrets. Machine-specific values such as a different Postgres port go in environment variables (`ConnectionStrings__Hollow`), never in committed files.
 - In Development the server applies migrations at startup (`Database:MigrateOnStartup`). `dotnet ef` uses `DesignTimeDbContextFactory` with a fixed connection string, so it can create migrations without a database but `dotnet ef database update` will not reach a non-default database.
 - `dotnet ef`: `-c` means `--context`. Write `--configuration Release` in full.
+- One project, in layers: `Controllers/` → `Services/` → `Infrastructure/` (`Data`, `Storage`, `Gateway`, `Auth`, `Health`), with requests and DTOs in `Contracts/`. Infrastructure never uses services or controllers.
+- Controllers only translate HTTP: they take the request, call one service and pick the status code. Rules, transactions and gateway events belong in the domain's service. Services are concrete classes registered in `ServiceSetup`, use `HollowDbContext` directly and know nothing about HTTP. Queries that are shared are extension methods in `Infrastructure/Data/Queries/`.
+- Services report expected failures by throwing from `Services/Exceptions/` (`NotFoundException`, `ForbiddenException`, `ValidationException`, …). `ServiceExceptionFilter` turns them into responses, so a new exception type also needs a case there.
 - Every entity ID is a UUIDv7 from `Ids.New()` (monotonic within the process). Sorting by ID sorts by creation time, and message pagination relies on it. Don't use `Guid.NewGuid()`.
 - Postgres naming is snake_case via `EFCore.NamingConventions`.
-- Each entity is mapped in its own `IEntityTypeConfiguration<T>` class in `Data/Configurations/`, which `HollowDbContext` picks up automatically. Don't map entities in `OnModelCreating`.
+- Each entity is mapped in its own `IEntityTypeConfiguration<T>` class in `Infrastructure/Data/Configurations/`, which `HollowDbContext` picks up automatically. Don't map entities in `OnModelCreating`.
 - XML doc `<summary>` tags are never one-liners: the opening tag, the text and the closing tag each go on their own lines.
 - Tests are xUnit with `WebApplicationFactory` (`HollowFactory`) against a real Postgres from Testcontainers (Docker must be running). Each test class gets its own database; `factory.CreateUserAsync()` registers a user and returns an authenticated client. Common API calls are extension methods on it in `TestApi`, gateway sockets are in `TestGateway`.
-- Auth: `TokenService` issues JWT access tokens and rotating refresh tokens for a `User`, independent of how they signed in. Endpoints get the caller with `User.GetUserId()`. `Auth:SigningKey` is required outside Development.
+- Auth: `TokenService` issues JWT access tokens and rotating refresh tokens for a `User`, independent of how they signed in. Controllers get the caller with `User.GetUserId()` and pass the ID to the service. `Auth:SigningKey` is required outside Development.
 - `JwtBearer` pulls in `Microsoft.Bcl.Cryptography` 10.0.2, which has an advisory; the server project pins a patched 10.0.x directly.
 - Gateway frames are `{ "type", "data" }` JSON envelopes. Any HTTP API or gateway change also updates [docs/reference/protocol.md](docs/reference/protocol.md).
 - Conversations a caller isn't a member of answer 404, not 403.
 - `ConversationDto` is per member (`UnreadCount`). Push it with `gateway.SendConversationAsync`, which loads it for each recipient; never send one member's copy to others.
+- Uploaded files go through `IFileStore` (`Infrastructure/Storage/`). Deleting messages leaves their attachment rows with `message_id` null; pass those IDs to `AttachmentCleaner` after the commit, which deletes files and rows.
+- `ImageMetadata` copies only known image blocks. Anything new it should keep must be added to its lists.
 - Changes to a group's members or owner, and deleting messages, run in a transaction that starts with `db.LockConversationAsync`.
 
 ## Client (`client/`)
@@ -56,6 +61,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - Settings persist in the webview's `localStorage`. The refresh token goes to the OS credential store through the `secret_*` Tauri commands (`src-tauri/src/secrets.rs`, `keyring` crate); the access token stays in memory.
 - Routes: `(auth)` holds the signed-out screens (server, login, register), `(app)` everything behind sign-in; the root layout redirects between them. Authenticated calls go through `session.api()`, which refreshes the token when needed.
 - `chat.svelte.ts` holds conversations and messages and applies gateway events. Sending is optimistic and matched to the server's copy by nonce. Gateway events can arrive out of order or after the HTTP response for the same change, so handlers must tolerate both.
+- Attachments: `uploads.svelte.ts` uploads picked files before sending, `media.ts` fetches images with the token and shows them as blob URLs, `downloads.svelte.ts` saves files through a signed link. The webview's download hook is in `src-tauri/src/downloads.rs`, which is why `lib.rs` creates the window instead of the config (`"create": false`).
 - Message markdown is rendered by markdown-it with raw HTML off (`markdown.ts`). Links with `target="_blank"` open in the system browser through `tauri-plugin-opener`.
 - `src/routes/dev/` holds developer views (the LiveKit test call).
 - On macOS, test microphone, camera and screen sharing with a bundled app (`npm run tauri build -- --bundles app`): `Info.plist` permissions don't apply to `tauri dev`.
@@ -65,6 +71,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - **Colors** come from Authora's Branding: the Neutral tone with the Green accent preset `#15803d`. In dark mode the accent is lightened until it reaches 7:1 contrast on `--surface`, giving `#73b38b`. The colors are in [client/src/lib/styles/appearances.css](client/src/lib/styles/appearances.css), and the mockup is the [design canvas](https://claude.ai/artifact/RUi8VPx45qZzHn9b7BGGKy).
 - **Dark first.** `<html data-appearance="dark">` is the default, and a light set exists in the same file.
 - **Use only the color role names** (`--bg`, `--surface`, `--surface-2`, `--hover`, `--text`, `--text-2`, `--line`, `--line-strong`, `--accent`, `--accent-hover`, `--accent-soft`, `--on-accent`, `--ok`, `--warn`, `--bad`), never raw colors in components, so a color set changes in one place.
+- **Avatars** show one initial on an `--avatar-*` (people) or `--avatar-group-*` (groups) color, which `Avatar.svelte` picks from the ID. Always pass the ID of the user or group.
 - `--accent` marks what you can act on and where you are. `--ok`, `--warn` and `--bad` only ever mean a state, such as online, away or failed.
 - **Font:** Rubik (`@fontsource-variable/rubik`), bundled with the app and never loaded from a CDN. Weights 400, 500 and 600.
 - **8px grid.** Use `--space-8` to `--space-64`; `--space-4` is only for tight inner gaps such as icon to label or badge padding. Body text is 16/24, small text 13/16, titles 20/32 and 24/32 (`--font-size-*` and `--line-height-*`). Buttons, inputs and list rows are `--control` (40px) tall, with `--radius-sm` (8px) corners on controls and `--radius` (16px) on cards.

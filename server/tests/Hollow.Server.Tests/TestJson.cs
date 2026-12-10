@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Hollow.Server.Api;
+using Hollow.Server.Contracts;
 
 namespace Hollow.Server.Tests;
 

@@ -65,7 +65,7 @@ A conversation:
   "name": "Weekend",
   "ownerId": "0193…",
   "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice" }],
-  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "createdAt": "…", "editedAt": null, "nonce": null },
+  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "createdAt": "…", "editedAt": null, "nonce": null },
   "lastActivityAt": "2026-12-10T18:00:00+00:00",
   "unreadCount": 2
 }
@@ -76,24 +76,49 @@ A conversation:
 - `lastActivityAt` is the time of the latest message, or of creation if there is none.
 - `unreadCount` is the number of messages from others after the caller's read position, so it differs per member.
 - `editedAt` on a message is the time of its latest edit, or null.
+- `attachments` on a message are its [files](#attachments), in the order the sender gave them.
 
 | Request | Body | Response |
 |---|---|---|
 | `GET /conversations` | | 200 the caller's conversations, most recently active first |
 | `POST /conversations/direct` | `{ userId }` | 201 new conversation · 200 the existing one with that user · 400 own ID · 404 unknown user |
 | `GET /conversations/{id}/messages?before=&limit=` | | 200 `{ messages, authors, hasMore }` |
-| `POST /conversations/{id}/messages` | `{ content, nonce }` | 201 the message |
+| `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds }` | 201 the message |
 | `POST /conversations/{id}/read` | `{ messageId }` | 204 |
 | `PATCH /messages/{id}` | `{ content }` | 200 the message · 403 not the author |
 | `DELETE /messages/{id}` | | 204 · 403 not the author |
 
 - Conversations the caller isn't a member of answer 404 on every endpoint, and so do the messages in them, even ones the caller wrote.
 - **Pagination**: `messages` holds up to `limit` (1–100, default 50) messages older than the message ID `before` (or the newest, without `before`), oldest first. To load further back, pass the first message's ID as `before` while `hasMore` is true. `authors` are the users who wrote the messages on the page, including ones who are no longer members.
-- **Sending**: `content` is trimmed and must be 1–4000 characters. `nonce` is any string up to 64 characters that the client picks; the server doesn't store it but returns it in the response and in the `message.created` event, so the sender can match its optimistic copy whichever arrives first.
+- **Sending**: `content` is trimmed and must be 1–4000 characters, or 0–4000 if there are attachments. `attachmentIds` (optional) are up to 10 files the caller uploaded and hasn't sent yet; otherwise the answer is 400 and nothing is sent. `nonce` is any string up to 64 characters that the client picks; the server doesn't store it but returns it in the response and in the `message.created` event, so the sender can match its optimistic copy whichever arrives first.
 - **Reading**: each member has a read position per conversation. `POST …/read` moves it to `messageId`, or to the newest existing message before that one if it was deleted. It never moves back. Sending a message moves the sender's position to that message.
-- **Editing** follows the same rules for `content` as sending. Saving unchanged content doesn't count as an edit.
-- **Deleting** removes the message for everyone and can't be undone.
+- **Editing** follows the same rules for `content` as sending. Saving unchanged content doesn't count as an edit. Attachments can't be changed.
+- **Deleting** removes the message and its files for everyone and can't be undone.
 - Content is markdown, rendered by the client.
+
+### Attachments
+
+A file is uploaded first, and then sent by passing its ID in `attachmentIds` of a message.
+
+```json
+{ "id": "0193…", "fileName": "photo.jpg", "contentType": "image/jpeg", "sizeBytes": 482113, "width": 4032, "height": 3024 }
+```
+
+| Request | Body | Response |
+|---|---|---|
+| `POST /attachments` | `multipart/form-data` with one `file` | 201 the attachment · 400 damaged image · 413 too large |
+| `GET /attachments/{id}` | | 200 the file |
+| `GET /attachments/{id}/thumbnail` | | 200 a WebP image, at most 800 pixels on its longest edge · 404 if `width` is null |
+| `POST /attachments/{id}/link` | | 200 `{ url, expiresAt }` |
+| `GET /attachments/{id}/download?expires=&signature=` | | 200 the file · 404 invalid or expired link |
+
+- **Access**: members of the conversation a file was sent in can open it. Until it is sent, only the uploader can. Everyone else gets 404.
+- **Links**: `url` is relative to the server's address, downloads the file without an access token, and works for one minute.
+- **Size limit**: `maxAttachmentBytes` in [`ready`](#ready). Uploads that aren't sent within 24 hours are deleted (`Attachments:UnsentLifetimeHours`).
+- **Images**: `width` and `height` are set for JPEG, PNG, GIF and WebP images that have a thumbnail, with the photo's orientation applied. They are null for all other files, including images that can't be decoded or have more than 64 million pixels.
+- **Metadata** (EXIF, XMP, IPTC, comments) is removed from JPEG, PNG, GIF and WebP files, except for the orientation, so `sizeBytes` can be smaller than the upload. Other formats, such as HEIC, TIFF, PDF and videos, are stored unchanged.
+- **Names** lose folders and control characters, and are shortened to 255 characters. `contentType` is detected from the content for these four image formats and follows from the file extension otherwise.
+- **Headers**: images with a thumbnail are served with `Content-Disposition: inline`, everything else and every download link with `attachment`. All responses have `X-Content-Type-Options: nosniff`, an `ETag`, and support range requests.
 
 ### Groups
 
@@ -106,7 +131,7 @@ A conversation:
 
 - Names are trimmed and must be 1–100 characters. A group has at most 100 members and is created with at least one besides the caller. The caller's own ID and duplicates in `memberIds` are ignored, as are users who are members already.
 - Added members can read the whole history. All of it starts as read.
-- **Leaving**: any member can delete themselves from the members. If the owner leaves, the longest-standing member becomes the owner. When the last member leaves, the group and its messages are deleted.
+- **Leaving**: any member can delete themselves from the members. If the owner leaves, the longest-standing member becomes the owner. When the last member leaves, the group, its messages and their files are deleted.
 - Direct conversations answer 403 to all of these: they can't be renamed or left, and their members are fixed.
 
 ## Gateway
@@ -149,10 +174,10 @@ Sent once, right after the connection opens.
 
 #### `ready`
 
-Sent once, right after `hello`: the signed-in user and their conversations (same shape and order as `GET /conversations`). After a reconnect, clients replace their conversation list with this one and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
+Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`) and the largest file the server accepts. After a reconnect, clients replace their conversation list with this one and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
 
 ```json
-{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ] } }
+{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ], "maxAttachmentBytes": 26214400 } }
 ```
 
 If the account no longer exists, the server closes the connection with status 1008 instead.
@@ -191,7 +216,7 @@ Someone left a group or was removed. Sent to the remaining members and to that u
 A message was sent in one of the user's conversations, by anyone including the user. `data` is the message, with the sender's `nonce`. Sent to every member's connections, so the sender's other devices see it too.
 
 ```json
-{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
+{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
 ```
 
 #### `message.updated`

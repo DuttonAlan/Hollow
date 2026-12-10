@@ -1,16 +1,16 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { chat } from "#lib/chat.svelte.ts";
-  import { formatShortTime } from "#lib/format.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { settings } from "#lib/settings.svelte.ts";
   import type { Conversation } from "#lib/types.ts";
   import Avatar from "./Avatar.svelte";
-  import Icon, { type IconName } from "./Icon.svelte";
+  import Icon from "./Icon.svelte";
   import NewConversation from "./NewConversation.svelte";
 
   let finding = $state(false);
+  let query = $state("");
 
   const statusLabel = $derived(
     {
@@ -21,53 +21,43 @@
     }[gateway.status],
   );
 
-  const links: { href: string; label: string; icon: IconName }[] = [
-    { href: "/dev/call", label: "Test call", icon: "call" },
-    { href: "/settings", label: "Settings", icon: "settings" },
-  ];
+  /** By name, and for people by username too. */
+  const matching = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return chat.conversations;
+    return chat.conversations.filter((c) => {
+      const username = c.kind === "direct" ? chat.partner(c)?.username : undefined;
+      return chat.title(c).toLowerCase().includes(q) || username?.toLowerCase().includes(q);
+    });
+  });
 
   /** Each category keeps the most recently active conversation first. Empty ones are left out. */
   const categories = $derived(
     (settings.conversationList === "together"
-      ? [{ title: undefined, conversations: chat.conversations }]
+      ? [{ title: undefined, conversations: matching }]
       : [
-          { title: "Groups", conversations: chat.conversations.filter((c) => c.kind === "group") },
-          { title: "Direct messages", conversations: chat.conversations.filter((c) => c.kind === "direct") },
+          { title: "Groups", conversations: matching.filter((c) => c.kind === "group") },
+          { title: "Direct", conversations: matching.filter((c) => c.kind === "direct") },
         ]
     ).filter((category) => category.conversations.length > 0),
   );
-
-  function preview(conversation: Conversation) {
-    const last = conversation.lastMessage;
-    if (!last) {
-      return conversation.kind === "group"
-        ? `${conversation.members.length} members`
-        : `@${chat.partner(conversation)?.username ?? ""}`;
-    }
-    const text = last.content.replace(/\s+/g, " ");
-    if (last.authorId === session.user?.id) return `You: ${text}`;
-    const author = conversation.kind === "group" && chat.users[last.authorId]?.displayName;
-    return author ? `${author}: ${text}` : text;
-  }
 </script>
 
 {#snippet item(conversation: Conversation)}
   {@const href = `/c/${conversation.id}`}
   {@const unread = conversation.unreadCount}
-  <a {href} class="conversation" class:active={page.url.pathname === href} class:unread={unread > 0}>
-    <Avatar name={chat.title(conversation)} group={conversation.kind === "group"} />
-    <span class="text">
-      <span class="top">
-        <span class="title">{chat.title(conversation)}</span>
-        <time datetime={conversation.lastActivityAt}>{formatShortTime(conversation.lastActivityAt)}</time>
-      </span>
-      <span class="bottom">
-        <span class="preview">{preview(conversation)}</span>
-        {#if unread > 0}
-          <span class="badge" role="img" aria-label="{unread} unread">{unread > 99 ? "99+" : unread}</span>
-        {/if}
-      </span>
-    </span>
+  {@const active = page.url.pathname === href}
+  <a {href} class="conversation" class:active class:unread={unread > 0} aria-current={active ? "page" : undefined}>
+    <Avatar
+      id={chat.avatarId(conversation)}
+      name={chat.title(conversation)}
+      size={24}
+      group={conversation.kind === "group"}
+    />
+    <span class="title">{chat.title(conversation)}</span>
+    {#if unread > 0}
+      <span class="badge" role="img" aria-label="{unread} unread">{unread > 99 ? "99+" : unread}</span>
+    {/if}
   </a>
 {/snippet}
 
@@ -79,6 +69,20 @@
     </button>
   </header>
 
+  <label class="search">
+    <Icon name="search" size={16} />
+    <input
+      bind:value={query}
+      onkeydown={(e) => {
+        if (e.key === "Escape") query = "";
+      }}
+      placeholder="Search"
+      aria-label="Search conversations"
+      autocomplete="off"
+      spellcheck="false"
+    />
+  </label>
+
   <nav class="conversations" aria-label="Conversations">
     {#each categories as { title, conversations } (title)}
       <section aria-label={title}>
@@ -89,27 +93,28 @@
       </section>
     {:else}
       <div class="empty">
-        <p>No conversations yet.</p>
-        <button onclick={() => (finding = true)}>Find someone</button>
+        {#if chat.conversations.length}
+          <p>No matches.</p>
+        {:else}
+          <p>No conversations yet.</p>
+          <button onclick={() => (finding = true)}>Find someone</button>
+        {/if}
       </div>
     {/each}
   </nav>
 
-  <nav class="links">
-    {#each links as link (link.href)}
-      <a href={link.href} class:active={page.url.pathname === link.href}>
-        <Icon name={link.icon} />
-        {link.label}
-      </a>
-    {/each}
-  </nav>
-
   <footer title={settings.serverUrl}>
-    <Avatar name={session.user?.displayName ?? "?"} size={32} />
+    <span class="own">
+      <Avatar id={session.user?.id ?? ""} name={session.user?.displayName ?? "?"} size={32} />
+      <span class="dot {gateway.status}"></span>
+    </span>
     <span class="me">
       <span class="name">{session.user?.displayName}</span>
-      <span class="status"><span class="dot {gateway.status}"></span>{statusLabel}</span>
+      <span class="status">{statusLabel}</span>
     </span>
+    <a href="/settings" class="icon" aria-current={page.url.pathname === "/settings" ? "page" : undefined} aria-label="Settings" title="Settings">
+      <Icon name="settings" />
+    </a>
   </footer>
 </aside>
 
@@ -129,27 +134,62 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 64px;
-    padding: 0 var(--space-8) 0 var(--space-16);
+    padding: var(--space-16) var(--space-16) var(--space-8);
     font-size: var(--font-size-lg);
     line-height: var(--line-height-lg);
     font-weight: 600;
     letter-spacing: -0.01em;
   }
 
-  button.icon {
+  .icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     width: var(--control);
+    height: var(--control);
     padding: 0;
     border-color: transparent;
+    border-radius: var(--radius-sm);
     background: none;
+    color: var(--text-2);
+  }
+
+  .icon:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  .icon[aria-current] {
     color: var(--accent);
   }
 
-  button.icon:hover {
-    background: var(--hover);
+  .search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    flex-shrink: 0;
+    height: var(--control);
+    margin: 0 var(--space-16) var(--space-16);
+    padding: 0 var(--space-8);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text-2);
+  }
+
+  .search:focus-within {
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .search input,
+  .search input:focus-visible {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+    color: var(--text);
   }
 
   nav {
@@ -180,17 +220,19 @@
     color: var(--text-2);
     font-size: var(--font-size-sm);
     line-height: var(--line-height-sm);
-    font-weight: 500;
+    font-weight: 400;
+    letter-spacing: normal;
   }
 
   .conversation {
     display: flex;
     align-items: center;
     gap: var(--space-8);
-    height: 56px;
+    flex-shrink: 0;
+    height: var(--control);
     padding: 0 var(--space-8);
     border-radius: var(--radius-sm);
-    color: var(--text);
+    color: var(--text-2);
     text-decoration: none;
   }
 
@@ -202,17 +244,10 @@
     background: var(--surface-2);
   }
 
-  .text {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .top {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-8);
+  .conversation.active,
+  .conversation.unread {
+    color: var(--text);
+    font-weight: 600;
   }
 
   .title {
@@ -220,25 +255,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 500;
-  }
-
-  .conversation.unread .title,
-  .conversation.active .title {
-    font-weight: 600;
-  }
-
-  time,
-  .preview {
-    font-size: var(--font-size-sm);
-    line-height: var(--line-height-sm);
-    color: var(--text-2);
-  }
-
-  .bottom {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
   }
 
   .badge {
@@ -254,13 +270,6 @@
     text-align: center;
   }
 
-  .preview {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .empty {
     display: flex;
     flex-direction: column;
@@ -268,38 +277,6 @@
     gap: var(--space-8);
     padding: var(--space-8);
     color: var(--text-2);
-  }
-
-  .links {
-    padding-top: var(--space-8);
-    padding-bottom: var(--space-8);
-    border-top: 1px solid var(--line);
-  }
-
-  .links a {
-    display: flex;
-    align-items: center;
-    gap: var(--space-8);
-    height: var(--control);
-    padding: 0 var(--space-8);
-    border-radius: var(--radius-sm);
-    color: var(--text-2);
-    text-decoration: none;
-  }
-
-  .links a:hover {
-    background: var(--hover);
-    color: var(--text);
-  }
-
-  .links a.active {
-    background: var(--surface-2);
-    color: var(--text);
-    font-weight: 600;
-  }
-
-  .links a.active :global(svg) {
-    stroke: var(--accent);
   }
 
   footer {
@@ -311,33 +288,44 @@
     border-top: 1px solid var(--line);
   }
 
+  .own {
+    position: relative;
+    display: flex;
+  }
+
   .me {
     display: flex;
+    flex: 1;
     flex-direction: column;
     min-width: 0;
-  }
-
-  .name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 500;
-  }
-
-  .status {
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-    color: var(--text-2);
     font-size: var(--font-size-sm);
     line-height: var(--line-height-sm);
   }
 
+  .name,
+  .status {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  .status {
+    color: var(--text-2);
+  }
+
   .dot {
-    width: 8px;
-    height: 8px;
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    /* 8px and a ring in the sidebar's color. */
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--bg);
     border-radius: 50%;
-    flex-shrink: 0;
     background: var(--text-2);
   }
   .dot.connected {

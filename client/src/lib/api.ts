@@ -32,6 +32,53 @@ interface ProblemDetails {
 }
 
 export async function request<T>(serverUrl: string, path: string, options: RequestOptions = {}): Promise<T> {
+  const res = await send(serverUrl, path, options, 15_000);
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+/** Downloads a file into memory. */
+export async function requestBlob(serverUrl: string, path: string, token: string): Promise<Blob> {
+  const res = await send(serverUrl, path, { token }, 120_000);
+  try {
+    return await res.blob();
+  } catch {
+    throw new NetworkError(`The connection to ${serverUrl} was interrupted.`);
+  }
+}
+
+export interface UploadOptions {
+  token?: string;
+  /** Called with the share sent so far, from 0 to 1. */
+  onprogress?: (progress: number) => void;
+  signal?: AbortSignal;
+}
+
+/** Uploads a file as multipart form data. Uses XMLHttpRequest, as `fetch` doesn't report upload progress. */
+export function upload<T>(serverUrl: string, path: string, file: File, options: UploadOptions = {}): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", serverUrl + path);
+    if (options.token) xhr.setRequestHeader("Authorization", `Bearer ${options.token}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) options.onprogress?.(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText) as T);
+      else reject(toApiError(xhr.status, xhr.responseText));
+    };
+    xhr.onerror = () => reject(new NetworkError(`Can't reach ${serverUrl}.`));
+    xhr.onabort = () => reject(new DOMException("The upload was cancelled.", "AbortError"));
+
+    if (options.signal?.aborted) return xhr.onabort(new ProgressEvent("abort"));
+    options.signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.send(form);
+  });
+}
+
+async function send(serverUrl: string, path: string, options: RequestOptions, timeoutMs: number): Promise<Response> {
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
@@ -42,25 +89,27 @@ export async function request<T>(serverUrl: string, path: string, options: Reque
       method: options.method ?? "GET",
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new NetworkError(`Can't reach ${serverUrl}.`);
   }
 
-  if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
+  if (res.ok) return res;
+  throw toApiError(res.status, await res.text().catch(() => ""));
+}
 
+function toApiError(status: number, body: string): ApiError {
   let problem: ProblemDetails = {};
   try {
-    problem = (await res.json()) as ProblemDetails;
+    problem = JSON.parse(body) as ProblemDetails;
   } catch {
-    // No JSON body, e.g. 429 from the rate limiter.
+    // No JSON body, e.g. 429 from the rate limiter or 413 from a reverse proxy.
   }
-  const message =
-    res.status === 429
-      ? "Too many attempts. Wait a minute and try again."
-      : (problem.detail ?? problem.title ?? `The server answered with HTTP ${res.status}.`);
-  throw new ApiError(res.status, message, problem.errors ?? {});
+  let message = problem.detail ?? problem.title ?? `The server answered with HTTP ${status}.`;
+  if (status === 429) message = "Too many attempts. Wait a minute and try again.";
+  if (status === 413) message = "This file is too large.";
+  return new ApiError(status, message, problem.errors ?? {});
 }
 
 export function errorMessage(e: unknown): string {

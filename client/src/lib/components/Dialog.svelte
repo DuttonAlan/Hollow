@@ -51,8 +51,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--font-size-lg);
-    line-height: var(--line-height-lg);
+    font-size: var(--font-size-xl);
+    line-height: var(--line-height-xl);
   }
 
   button.icon {

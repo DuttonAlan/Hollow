@@ -1,6 +1,14 @@
 // The signed-in account. The access token stays in memory; the refresh token is kept in the OS credential
 // store per server, so the app stays signed in across restarts. Access tokens are refreshed when needed.
-import { ApiError, NetworkError, request, type RequestOptions } from "#lib/api.ts";
+import {
+  ApiError,
+  NetworkError,
+  request,
+  requestBlob,
+  upload,
+  type RequestOptions,
+  type UploadOptions,
+} from "#lib/api.ts";
 import { deleteSecret, getSecret, setSecret } from "#lib/secrets.ts";
 import { settings } from "#lib/settings.svelte.ts";
 import type { AuthResponse, CurrentUser } from "#lib/types.ts";
@@ -72,14 +80,28 @@ class Session {
     return this.#accessToken!;
   }
 
-  /** An authenticated call to the server. If the server rejects the token, refreshes once and retries. */
-  async api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  /** An authenticated call to the server. */
+  api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    return this.#authenticated((token) => request<T>(settings.serverUrl, path, { ...options, token }));
+  }
+
+  /** Downloads a file into memory. */
+  blob(path: string): Promise<Blob> {
+    return this.#authenticated((token) => requestBlob(settings.serverUrl, path, token));
+  }
+
+  upload<T>(path: string, file: File, options: UploadOptions = {}): Promise<T> {
+    return this.#authenticated((token) => upload<T>(settings.serverUrl, path, file, { ...options, token }));
+  }
+
+  /** If the server rejects the token, refreshes it once and retries. */
+  async #authenticated<T>(call: (token: string) => Promise<T>): Promise<T> {
     try {
-      return await request<T>(settings.serverUrl, path, { ...options, token: await this.accessToken() });
+      return await call(await this.accessToken());
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) throw e;
       this.#expiresAt = 0;
-      return request<T>(settings.serverUrl, path, { ...options, token: await this.accessToken() });
+      return call(await this.accessToken());
     }
   }
 
