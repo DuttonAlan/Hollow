@@ -12,10 +12,23 @@ public class Conversation
 
     public ConversationKind Kind { get; init; }
 
-    /// <summary>Only set for groups; direct conversations are named after the other member.</summary>
+    /// <summary>
+    /// Only set for groups; direct conversations are named after the other member.
+    /// </summary>
     public string? Name { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Time of the latest message, or of creation if there is none. Conversation lists sort by it.
+    /// </summary>
+    public DateTimeOffset LastActivityAt { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Only set for direct conversations: both member IDs in ascending order, joined by ':'.
+    /// Unique, so two users share at most one direct conversation.
+    /// </summary>
+    public string? DirectKey { get; init; }
 
     public ICollection<ConversationMember> Members { get; } = [];
 

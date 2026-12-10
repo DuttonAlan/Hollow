@@ -13,7 +13,9 @@ public class Attachment
 
     public long SizeBytes { get; init; }
 
-    /// <summary>Key in the file storage backend; never exposed to clients directly.</summary>
+    /// <summary>
+    /// Key in the file storage backend; never exposed to clients directly.
+    /// </summary>
     public required string StorageKey { get; init; }
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;

@@ -48,7 +48,15 @@ The server listens on `http://localhost:5080` and applies database migrations on
 
 - `GET /health`: is the process up
 - `GET /health/ready`: can it reach the database
-- `/ws`: WebSocket gateway, see [docs/protocol.md](docs/protocol.md)
+- `/auth`, `/users`, `/invites`, `/conversations`: HTTP API, and `/ws`: WebSocket gateway, see [docs/protocol.md](docs/protocol.md)
+
+On a server without accounts, the log shows a bootstrap invite code:
+
+```
+warn: Hollow.Server.Invites.BootstrapInvite[…] No accounts yet. Register the first (admin) account with invite code K7QF-M2XA-9PRT
+```
+
+Register with it in the client to become the admin, then create invites for friends under **Settings → Invites**. Each code works once.
 
 To run the server in Docker instead, add `--profile server` to the compose command in step 1.
 
@@ -60,7 +68,7 @@ npm install
 npm run tauri dev
 ```
 
-The server URL defaults to `http://localhost:5080` and can be changed under **Settings**.
+On first start the client asks for the server address (`http://localhost:5080` locally), then for a login or an invite code. The refresh token is kept in the macOS Keychain or the Windows Credential Manager, so the app stays signed in across restarts. Opened with plain `npm run dev` in a browser, there is no credential store and the session lasts for the tab.
 
 ### Tests
 
@@ -69,14 +77,20 @@ cd server && dotnet test
 cd client && npm run check
 ```
 
+Server tests run against a real Postgres that [Testcontainers](https://dotnet.testcontainers.org/) starts in Docker, so Docker (or OrbStack) must be running.
+
 ## Configuration
 
-The server reads `appsettings.json`, then `appsettings.{Environment}.json`, then environment variables. Nested keys use `__` in environment variables:
+The server reads `appsettings.json`, then `appsettings.{Environment}.json`, then user secrets (Development only), then environment variables. Nested keys use `__` in environment variables:
 
 | Setting | Environment variable | Default |
 |---|---|---|
 | Postgres connection string | `ConnectionStrings__Hollow` | Development: `localhost:5432`, db/user/password `hollow` |
 | Apply migrations on startup | `Database__MigrateOnStartup` | `true` in Development, otherwise `false` |
+| Access token signing key, at least 32 bytes. **Required** outside Development; generate one with `openssl rand -base64 48` | `Auth__SigningKey` | a fixed key in Development only |
+| Access token lifetime | `Auth__AccessTokenMinutes` | `15` |
+| Refresh token lifetime | `Auth__RefreshTokenDays` | `30` |
+| Requests per minute and IP to `/auth/*` | `Auth__RateLimitPerMinute` | `30` |
 | Allowed client origins (CORS) | `Cors__AllowedOrigins__0`, `__1`, … | Tauri origins (+ `localhost:1420` in Development) |
 | Client heartbeat interval | `Gateway__HeartbeatIntervalSeconds` | `30` |
 

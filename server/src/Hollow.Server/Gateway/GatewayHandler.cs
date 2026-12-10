@@ -1,13 +1,20 @@
 using System.Buffers;
 using System.Net.WebSockets;
 using System.Text.Json;
+using Hollow.Server.Conversations;
+using Hollow.Server.Data;
+using Hollow.Server.Users;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Hollow.Server.Gateway;
 
-/// <summary>Runs the receive loop for one WebSocket connection.</summary>
+/// <summary>
+/// Runs the receive loop for one WebSocket connection.
+/// </summary>
 public sealed partial class GatewayHandler(
     ConnectionRegistry registry,
+    IServiceScopeFactory scopes,
     IOptions<GatewayOptions> options,
     ILogger<GatewayHandler> logger)
 {
@@ -22,6 +29,15 @@ public sealed partial class GatewayHandler(
             await connection.SendAsync(GatewayEnvelope.Create(GatewayEvents.Hello,
                 new HelloData(connection.Id, options.Value.HeartbeatIntervalSeconds * 1000)), ct);
 
+            var ready = await LoadReadyAsync(userId, ct);
+            if (ready is null)
+            {
+                // The token is valid but the account no longer exists.
+                await socket.CloseAsync(WebSocketCloseStatus.PolicyViolation, "Unknown user", ct);
+                return;
+            }
+
+            await connection.SendAsync(GatewayEnvelope.Create(GatewayEvents.Ready, ready), ct);
             await ReceiveLoopAsync(connection, ct);
         }
         catch (Exception ex) when (ex is WebSocketException or OperationCanceledException)
@@ -33,6 +49,15 @@ public sealed partial class GatewayHandler(
             registry.Remove(connection);
             LogDisconnected(logger, connection.Id, socket.CloseStatus);
         }
+    }
+
+    private async Task<ReadyData?> LoadReadyAsync(Guid userId, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<HollowDbContext>();
+
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        return user is null ? null : new ReadyData(CurrentUserDto.From(user), await db.ListForUserAsync(userId, ct));
     }
 
     private async Task ReceiveLoopAsync(GatewayConnection connection, CancellationToken ct)

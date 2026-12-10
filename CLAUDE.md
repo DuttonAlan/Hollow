@@ -37,15 +37,23 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - `dotnet ef`: `-c` means `--context`. Write `--configuration Release` in full.
 - Every entity ID is a UUIDv7 from `Ids.New()` (monotonic within the process). Sorting by ID sorts by creation time, and message pagination relies on it. Don't use `Guid.NewGuid()`.
 - Postgres naming is snake_case via `EFCore.NamingConventions`.
-- Tests are xUnit with `WebApplicationFactory` (`HollowFactory`).
-- Gateway frames are `{ "type", "data" }` JSON envelopes. Any protocol change also updates [docs/protocol.md](docs/protocol.md).
+- Each entity is mapped in its own `IEntityTypeConfiguration<T>` class in `Data/Configurations/`, which `HollowDbContext` picks up automatically. Don't map entities in `OnModelCreating`.
+- XML doc `<summary>` tags are never one-liners: the opening tag, the text and the closing tag each go on their own lines.
+- Tests are xUnit with `WebApplicationFactory` (`HollowFactory`) against a real Postgres from Testcontainers (Docker must be running). Each test class gets its own database; `factory.CreateUserAsync()` registers a user and returns an authenticated client.
+- Auth: `TokenService` issues JWT access tokens and rotating refresh tokens for a `User`, independent of how they signed in. Endpoints get the caller with `User.GetUserId()`. `Auth:SigningKey` is required outside Development.
+- `JwtBearer` pulls in `Microsoft.Bcl.Cryptography` 10.0.2, which has an advisory; the server project pins a patched 10.0.x directly.
+- Gateway frames are `{ "type", "data" }` JSON envelopes. Any HTTP API or gateway change also updates [docs/protocol.md](docs/protocol.md).
+- Conversations a caller isn't a member of answer 404, not 403.
 
 ## Client (`client/`)
 
 - SvelteKit 3 with Svelte 5 runes, static adapter (no Node server inside Tauri). There is no `svelte.config.js`: Kit config lives in `sveltekit({...})` in `vite.config.js`.
 - `$lib` is replaced by the `#lib` subpath import (package.json `imports`). Imports name the file with its extension: `import { settings } from "#lib/settings.svelte.ts"`.
 - Shared reactive state lives in `*.svelte.ts` modules (see `gateway.svelte.ts`, `settings.svelte.ts`).
-- Settings persist in the webview's `localStorage`.
+- Settings persist in the webview's `localStorage`. The refresh token goes to the OS credential store through the `secret_*` Tauri commands (`src-tauri/src/secrets.rs`, `keyring` crate); the access token stays in memory.
+- Routes: `(auth)` holds the signed-out screens (server, login, register), `(app)` everything behind sign-in; the root layout redirects between them. Authenticated calls go through `session.api()`, which refreshes the token when needed.
+- `chat.svelte.ts` holds conversations and messages and applies gateway events. Sending is optimistic and matched to the server's copy by nonce.
+- Message markdown is rendered by markdown-it with raw HTML off (`markdown.ts`). Links with `target="_blank"` open in the system browser through `tauri-plugin-opener`.
 - `src/routes/dev/` holds developer views (the LiveKit test call).
 - On macOS, test microphone, camera and screen sharing with a bundled app (`npm run tauri build -- --bundles app`): `Info.plist` permissions don't apply to `tauri dev`.
 

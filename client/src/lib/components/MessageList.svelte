@@ -1,0 +1,267 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import { chat, type ChatMessage } from "#lib/chat.svelte.ts";
+  import { formatFullTime, formatMessageTime } from "#lib/format.ts";
+  import { renderMarkdown } from "#lib/markdown.ts";
+  import { session } from "#lib/session.svelte.ts";
+  import type { Conversation } from "#lib/types.ts";
+  import Avatar from "./Avatar.svelte";
+
+  let { conversation }: { conversation: Conversation } = $props();
+
+  /** Messages from one sender in a row, each at most this long after the previous one, share a header. */
+  const GROUP_GAP_MS = 5 * 60_000;
+  /** Start loading older messages this close to the top. */
+  const LOAD_OLDER_PX = 400;
+
+  let scroller: HTMLDivElement;
+  let stickToBottom = true;
+
+  const thread = $derived(chat.threads[conversation.id]);
+
+  const groups = $derived.by(() => {
+    const result: { authorId: string; messages: ChatMessage[] }[] = [];
+    let previous: ChatMessage | undefined;
+    for (const message of thread?.messages ?? []) {
+      const sameGroup =
+        previous &&
+        previous.authorId === message.authorId &&
+        Date.parse(message.createdAt) - Date.parse(previous.createdAt) < GROUP_GAP_MS;
+      if (sameGroup) result[result.length - 1].messages.push(message);
+      else result.push({ authorId: message.authorId, messages: [message] });
+      previous = message;
+    }
+    return result;
+  });
+
+  $effect(() => {
+    if (!chat.threads[conversation.id]?.loaded) void chat.loadLatest(conversation.id);
+  });
+
+  // Keep the view pinned to the newest message when it was there already, or when we just sent one.
+  $effect.pre(() => {
+    const last = thread?.messages.at(-1);
+    void thread?.messages.length;
+    const follow = stickToBottom || (last?.status === "sending" && last.authorId === session.user?.id);
+    void tick().then(() => {
+      if (follow && scroller) scroller.scrollTop = scroller.scrollHeight;
+      void fillViewport();
+    });
+  });
+
+  function onscroll() {
+    stickToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 32;
+    if (scroller.scrollTop < LOAD_OLDER_PX) void loadOlder();
+  }
+
+  /** Prepends older messages without moving what's on screen. */
+  async function loadOlder() {
+    if (!thread?.hasMore || thread.loading) return;
+    const before = scroller.scrollHeight;
+    await chat.loadOlder(conversation.id);
+    await tick();
+    scroller.scrollTop += scroller.scrollHeight - before;
+  }
+
+  /** If the messages don't fill the view yet, there's nothing to scroll: load more right away. */
+  async function fillViewport() {
+    if (scroller && thread?.loaded && thread.hasMore && !thread.loading && scroller.scrollHeight <= scroller.clientHeight) {
+      await loadOlder();
+    }
+  }
+
+  function authorName(authorId: string) {
+    return chat.member(conversation, authorId)?.displayName ?? "Unknown";
+  }
+</script>
+
+<div class="scroller" bind:this={scroller} {onscroll}>
+  <div class="log" role="log" aria-live="polite" aria-label="Messages">
+    {#if thread?.loaded && !thread.hasMore}
+      <div class="start">
+        <Avatar name={chat.title(conversation)} />
+        <p>This is the beginning of your conversation with <strong>{chat.title(conversation)}</strong>.</p>
+      </div>
+    {:else if thread?.loading}
+      <p class="note">Loading…</p>
+    {/if}
+
+    {#if thread?.error}
+      <p class="note error">
+        {thread.error}
+        <button class="link" onclick={() => chat.loadLatest(conversation.id)}>Try again</button>
+      </p>
+    {/if}
+
+    {#each groups as group (group.messages[0].id)}
+      <article class="group">
+        <Avatar name={authorName(group.authorId)} />
+        <div class="body">
+          <header>
+            <span class="author">{authorName(group.authorId)}</span>
+            <time datetime={group.messages[0].createdAt} title={formatFullTime(group.messages[0].createdAt)}>
+              {formatMessageTime(group.messages[0].createdAt)}
+            </time>
+          </header>
+          {#each group.messages as message (message.id)}
+            <div class="message" class:sending={message.status === "sending"} title={formatFullTime(message.createdAt)}>
+              <div class="markdown">{@html renderMarkdown(message.content)}</div>
+              {#if message.status === "failed"}
+                <p class="failed">
+                  Not sent.
+                  <button class="link" onclick={() => chat.retry(conversation.id, message.nonce!)}>Retry</button>
+                  <button class="link" onclick={() => chat.discard(conversation.id, message.nonce!)}>Discard</button>
+                </p>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </article>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .scroller {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    /* Positions are kept by hand when older messages are prepended; browser anchoring would double it. */
+    overflow-anchor: none;
+  }
+
+  .log {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 100%;
+    padding: var(--space-16) 0;
+  }
+
+  .start {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: var(--space-24) var(--space-24) var(--space-16);
+    color: var(--text-2);
+  }
+
+  .start strong {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .note {
+    padding: var(--space-8) var(--space-24);
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+  }
+
+  .error,
+  .failed {
+    color: var(--bad);
+  }
+
+  .group {
+    display: flex;
+    gap: var(--space-16);
+    padding: var(--space-8) var(--space-24);
+  }
+
+  .group:hover {
+    background: var(--hover);
+  }
+
+  .body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-8);
+  }
+
+  .author {
+    font-weight: 600;
+  }
+
+  time {
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+  }
+
+  .message {
+    overflow-wrap: anywhere;
+  }
+
+  .sending {
+    color: var(--text-2);
+  }
+
+  .failed {
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+  }
+
+  button.link {
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent);
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  button.link:hover {
+    text-decoration: underline;
+  }
+
+  /* Rendered markdown. */
+  .markdown :global(p) {
+    margin: 0;
+  }
+
+  .markdown :global(p + p),
+  .markdown :global(ul),
+  .markdown :global(ol),
+  .markdown :global(pre),
+  .markdown :global(blockquote) {
+    margin: var(--space-4) 0 0;
+  }
+
+  .markdown :global(ul),
+  .markdown :global(ol) {
+    padding-left: var(--space-24);
+  }
+
+  .markdown :global(code) {
+    padding: 0 var(--space-4);
+    border-radius: 4px;
+    background: var(--surface-2);
+    font-size: 0.875em;
+  }
+
+  .markdown :global(pre) {
+    padding: var(--space-8) var(--space-16);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    overflow-x: auto;
+  }
+
+  .markdown :global(pre code) {
+    padding: 0;
+    background: none;
+  }
+
+  .markdown :global(blockquote) {
+    padding-left: var(--space-16);
+    border-left: 4px solid var(--line-strong);
+    color: var(--text-2);
+  }
+</style>

@@ -1,5 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Hollow.Server.Api;
+using Hollow.Server.Conversations;
+using Hollow.Server.Users;
 
 namespace Hollow.Server.Gateway;
 
@@ -11,7 +14,7 @@ public sealed record GatewayEnvelope(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("data")] JsonElement? Data = null)
 {
-    public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    public static readonly JsonSerializerOptions JsonOptions = HollowJson.Configure(new(JsonSerializerDefaults.Web));
 
     public static GatewayEnvelope Create<T>(string type, T data) =>
         new(type, JsonSerializer.SerializeToElement(data, JsonOptions));
@@ -19,11 +22,16 @@ public sealed record GatewayEnvelope(
     public T? DataAs<T>() => Data is { } d ? d.Deserialize<T>(JsonOptions) : default;
 }
 
-/// <summary>Event type names. Keep in sync with docs/protocol.md and the client.</summary>
+/// <summary>
+/// Event type names. Keep in sync with docs/protocol.md and the client.
+/// </summary>
 public static class GatewayEvents
 {
     // Server → client
     public const string Hello = "hello";
+    public const string Ready = "ready";
+    public const string ConversationCreated = "conversation.created";
+    public const string MessageCreated = "message.created";
     public const string Pong = "pong";
     public const string Error = "error";
 
@@ -32,5 +40,7 @@ public static class GatewayEvents
 }
 
 public sealed record HelloData(Guid ConnectionId, int HeartbeatIntervalMs);
+
+public sealed record ReadyData(CurrentUserDto User, IReadOnlyList<ConversationDto> Conversations);
 
 public sealed record ErrorData(string Code, string Message);

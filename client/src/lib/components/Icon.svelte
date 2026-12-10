@@ -1,0 +1,35 @@
+<script lang="ts" module>
+  // 24×24 stroke icons.
+  export const icons = {
+    chat: ["M4 5h16v11H9l-5 4z"],
+    plus: ["M12 5v14M5 12h14"],
+    call: ["M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"],
+    settings: ["M4 7h10M18 7h2M4 17h4M12 17h8", "M16 5v4M10 15v4"],
+    search: ["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14", "M20 20l-4-4"],
+    close: ["M6 6l12 12M18 6L6 18"],
+    send: ["M4 12l16-8-6 16-2-7z"],
+    copy: ["M9 9h11v11H9z", "M5 15H4V4h11v1"],
+    trash: ["M4 7h16M10 11v6M14 11v6", "M6 7l1 13h10l1-13M9 7V4h6v3"],
+  } as const;
+
+  export type IconName = keyof typeof icons;
+</script>
+
+<script lang="ts">
+  let { name, size = 20 }: { name: IconName; size?: number } = $props();
+</script>
+
+<svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+  {#each icons[name] as d (d)}<path {d} />{/each}
+</svg>
+
+<style>
+  svg {
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+</style>

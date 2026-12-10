@@ -1,7 +1,15 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { chat } from "#lib/chat.svelte.ts";
+  import { formatShortTime } from "#lib/format.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
+  import { session } from "#lib/session.svelte.ts";
   import { settings } from "#lib/settings.svelte.ts";
+  import Avatar from "./Avatar.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
+  import NewConversation from "./NewConversation.svelte";
+
+  let finding = $state(false);
 
   const statusLabel = $derived(
     {
@@ -12,45 +20,68 @@
     }[gateway.status],
   );
 
-  // Icon paths are 24×24 strokes.
-  const links = [
-    {
-      href: "/",
-      label: "Conversations",
-      icon: ["M4 5h16v11H9l-5 4z"],
-    },
-    {
-      href: "/dev/call",
-      label: "Test call",
-      icon: ["M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"],
-    },
-    {
-      href: "/settings",
-      label: "Settings",
-      icon: ["M4 7h10M18 7h2M4 17h4M12 17h8", "M16 5v4M10 15v4"],
-    },
+  const links: { href: string; label: string; icon: IconName }[] = [
+    { href: "/dev/call", label: "Test call", icon: "call" },
+    { href: "/settings", label: "Settings", icon: "settings" },
   ];
+
+  function preview(content: string, mine: boolean) {
+    const text = content.replace(/\s+/g, " ");
+    return mine ? `You: ${text}` : text;
+  }
 </script>
 
 <aside>
-  <header>Hollow</header>
+  <header>
+    <span>Hollow</span>
+    <button class="icon" onclick={() => (finding = true)} aria-label="New message" title="New message">
+      <Icon name="plus" />
+    </button>
+  </header>
 
-  <nav>
+  <nav class="conversations" aria-label="Conversations">
+    {#each chat.conversations as conversation (conversation.id)}
+      {@const href = `/c/${conversation.id}`}
+      {@const last = conversation.lastMessage}
+      <a {href} class="conversation" class:active={page.url.pathname === href}>
+        <Avatar name={chat.title(conversation)} />
+        <span class="text">
+          <span class="top">
+            <span class="title">{chat.title(conversation)}</span>
+            <time datetime={conversation.lastActivityAt}>{formatShortTime(conversation.lastActivityAt)}</time>
+          </span>
+          <span class="preview">
+            {last ? preview(last.content, last.authorId === session.user?.id) : `@${chat.partner(conversation)?.username ?? ""}`}
+          </span>
+        </span>
+      </a>
+    {:else}
+      <div class="empty">
+        <p>No conversations yet.</p>
+        <button onclick={() => (finding = true)}>Find someone</button>
+      </div>
+    {/each}
+  </nav>
+
+  <nav class="links">
     {#each links as link (link.href)}
       <a href={link.href} class:active={page.url.pathname === link.href}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          {#each link.icon as d (d)}<path {d} />{/each}
-        </svg>
+        <Icon name={link.icon} />
         {link.label}
       </a>
     {/each}
   </nav>
 
   <footer title={settings.serverUrl}>
-    <span class="dot {gateway.status}"></span>
-    {statusLabel}
+    <Avatar name={session.user?.displayName ?? "?"} size={32} />
+    <span class="me">
+      <span class="name">{session.user?.displayName}</span>
+      <span class="status"><span class="dot {gateway.status}"></span>{statusLabel}</span>
+    </span>
   </footer>
 </aside>
+
+<NewConversation bind:open={finding} />
 
 <style>
   aside {
@@ -65,12 +96,28 @@
   header {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     height: 64px;
-    padding: 0 var(--space-16);
+    padding: 0 var(--space-8) 0 var(--space-16);
     font-size: var(--font-size-lg);
     line-height: var(--line-height-lg);
     font-weight: 600;
     letter-spacing: -0.01em;
+  }
+
+  button.icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control);
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    color: var(--accent);
+  }
+
+  button.icon:hover {
+    background: var(--hover);
   }
 
   nav {
@@ -78,10 +125,87 @@
     flex-direction: column;
     gap: var(--space-4);
     padding: 0 var(--space-8);
-    flex: 1;
   }
 
-  nav a {
+  .conversations {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: var(--space-8);
+  }
+
+  .conversation {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    height: 56px;
+    padding: 0 var(--space-8);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .conversation:hover {
+    background: var(--hover);
+  }
+
+  .conversation.active {
+    background: var(--surface-2);
+  }
+
+  .text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .top {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-8);
+  }
+
+  .title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+
+  .conversation.active .title {
+    font-weight: 600;
+  }
+
+  time,
+  .preview {
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+    color: var(--text-2);
+  }
+
+  .preview {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-8);
+    padding: var(--space-8);
+    color: var(--text-2);
+  }
+
+  .links {
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-8);
+    border-top: 1px solid var(--line);
+  }
+
+  .links a {
     display: flex;
     align-items: center;
     gap: var(--space-8);
@@ -92,29 +216,18 @@
     text-decoration: none;
   }
 
-  nav a:hover {
+  .links a:hover {
     background: var(--hover);
     color: var(--text);
   }
 
-  nav a.active {
+  .links a.active {
     background: var(--surface-2);
     color: var(--text);
     font-weight: 600;
   }
 
-  svg {
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  nav a.active svg {
+  .links a.active :global(svg) {
     stroke: var(--accent);
   }
 
@@ -125,6 +238,25 @@
     height: 64px;
     padding: 0 var(--space-16);
     border-top: 1px solid var(--line);
+  }
+
+  .me {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
     color: var(--text-2);
     font-size: var(--font-size-sm);
     line-height: var(--line-height-sm);

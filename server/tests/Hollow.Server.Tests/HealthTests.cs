@@ -5,7 +5,7 @@ namespace Hollow.Server.Tests;
 public sealed class HealthTests(HollowFactory factory) : IClassFixture<HollowFactory>
 {
     [Fact]
-    public async Task Health_returns_ok_without_database()
+    public async Task Health_returns_ok()
     {
         using var client = factory.CreateClient();
 
