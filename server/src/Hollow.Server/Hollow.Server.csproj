@@ -3,11 +3,13 @@
   <PropertyGroup>
     <RootNamespace>Hollow.Server</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <UserSecretsId>9c654b53-0ea2-4e4d-9d19-9531919b4183</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
+    <!-- Transitive via JwtBearer → Microsoft.IdentityModel.Tokens; pinned past 10.0.2 (GHSA-jhxf-6qff-p2jg). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

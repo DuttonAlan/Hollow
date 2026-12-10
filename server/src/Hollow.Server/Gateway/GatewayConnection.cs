@@ -3,7 +3,9 @@ using System.Text.Json;
 
 namespace Hollow.Server.Gateway;
 
-/// <summary>One open WebSocket. Sends are serialized because WebSocket allows only one send at a time.</summary>
+/// <summary>
+/// One open WebSocket. Sends are serialized because WebSocket allows only one send at a time.
+/// </summary>
 public sealed class GatewayConnection(Guid userId, WebSocket socket) : IDisposable
 {
     private readonly SemaphoreSlim _sendLock = new(1, 1);

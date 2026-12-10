@@ -1,37 +1,92 @@
 <script lang="ts">
   import "@fontsource-variable/rubik";
   import "../app.css";
-  import Sidebar from "#lib/components/Sidebar.svelte";
-  import { gateway } from "#lib/gateway.svelte.ts";
-  import { gatewayUrl, settings } from "#lib/settings.svelte.ts";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
+  import { isTauri } from "@tauri-apps/api/core";
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { onMount } from "svelte";
+  import { session } from "#lib/session.svelte.ts";
+  import { hasSavedServer, settings } from "#lib/settings.svelte.ts";
 
   let { children } = $props();
 
-  // (Re)connect whenever the configured server changes.
-  $effect(() => {
-    gateway.connect(gatewayUrl(settings.serverUrl));
-    return () => gateway.disconnect();
+  const signedOutRoute = $derived(page.route.id?.startsWith("/(auth)") ?? false);
+
+  // Once per app start. Changing servers restores explicitly (server screen, settings).
+  onMount(() => {
+    void session.restore();
   });
+
+  // Signed-out users only see the server, login and register screens; signed-in users never do.
+  $effect(() => {
+    if (session.status === "signedOut" && !signedOutRoute) void goto(hasSavedServer() ? "/login" : "/server");
+    if (session.status === "signedIn" && signedOutRoute) void goto("/");
+  });
+
+  // Links in messages open in the system browser instead of replacing the app.
+  function openExternal(e: MouseEvent) {
+    const link = (e.target as Element | null)?.closest?.("a[target='_blank']") as HTMLAnchorElement | null;
+    if (!link || !/^https?:|^mailto:/i.test(link.href)) return;
+    e.preventDefault();
+    if (isTauri()) void openUrl(link.href);
+    else window.open(link.href, "_blank", "noopener");
+  }
 </script>
 
-<div class="app">
-  <Sidebar />
-  <main>
-    {@render children()}
-  </main>
-</div>
+<svelte:document onclick={openExternal} />
+
+{#if session.status === "loading"}
+  <div class="splash"></div>
+{:else if session.status === "unreachable"}
+  <div class="splash">
+    <div class="card">
+      <h1>Can't reach the server</h1>
+      <p>{settings.serverUrl} isn't answering. Your messages are still there once it's back.</p>
+      <div class="actions">
+        <button onclick={() => session.logout()}>Sign out</button>
+        <button class="primary" onclick={() => session.restore()}>Try again</button>
+      </div>
+    </div>
+  </div>
+{:else if (session.status === "signedIn") !== signedOutRoute}
+  {@render children()}
+{/if}
 
 <style>
-  .app {
+  .splash {
     display: flex;
+    align-items: center;
+    justify-content: center;
     height: 100vh;
+    padding: var(--space-24);
+    background: var(--bg);
   }
 
-  main {
-    flex: 1;
-    min-width: 0;
-    overflow: auto;
-    padding: var(--space-24);
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-16);
+    width: 100%;
+    max-width: 400px;
+    padding: var(--space-32);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
     background: var(--surface);
+  }
+
+  h1 {
+    font-size: var(--font-size-xl);
+    line-height: var(--line-height-xl);
+  }
+
+  p {
+    color: var(--text-2);
+  }
+
+  .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-8);
   }
 </style>

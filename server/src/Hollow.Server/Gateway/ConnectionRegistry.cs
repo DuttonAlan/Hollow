@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 
 namespace Hollow.Server.Gateway;
 
-/// <summary>Tracks open gateway connections per user, so events can be pushed to every device of a user.</summary>
+/// <summary>
+/// Tracks open gateway connections per user, so events can be pushed to every device of a user.
+/// </summary>
 public sealed partial class ConnectionRegistry(ILogger<ConnectionRegistry> logger)
 {
     private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, GatewayConnection>> _byUser = new();
@@ -36,7 +38,9 @@ public sealed partial class ConnectionRegistry(ILogger<ConnectionRegistry> logge
 
     public int ConnectionCount => _byUser.Values.Sum(c => c.Count);
 
-    /// <summary>Sends an event to all connections of the given users. Failures on one socket don't affect others.</summary>
+    /// <summary>
+    /// Sends an event to all connections of the given users. Failures on one socket don't affect others.
+    /// </summary>
     public async Task SendToUsersAsync(IEnumerable<Guid> userIds, GatewayEnvelope envelope, CancellationToken ct = default)
     {
         var targets = userIds.Distinct().SelectMany(GetConnections);

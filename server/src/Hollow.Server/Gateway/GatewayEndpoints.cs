@@ -1,3 +1,4 @@
+using Hollow.Server.Auth;
 using Microsoft.Extensions.Options;
 
 namespace Hollow.Server.Gateway;
@@ -28,13 +29,14 @@ public static class GatewayEndpoints
                 return Results.BadRequest("Expected a WebSocket upgrade request.");
             }
 
-            // Connections are not authenticated: each one is an anonymous user of its own.
-            var userId = Guid.CreateVersion7();
+            // Authenticated by the access token in the access_token query parameter (see AuthSetup),
+            // because browsers can't set headers on WebSocket requests. Checked once, when connecting.
+            var userId = context.User.GetUserId();
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
             await handler.RunAsync(socket, userId, context.RequestAborted);
             return Results.Empty;
-        });
+        }).RequireAuthorization();
 
         return app;
     }

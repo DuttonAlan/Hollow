@@ -21,6 +21,15 @@ function load(): Settings {
 
 export const settings: Settings = $state(load());
 
+/** False until a server URL has been saved once, i.e. on first start. */
+export function hasSavedServer(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function saveSettings(next: Settings) {
   settings.serverUrl = normalizeServerUrl(next.serverUrl);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
