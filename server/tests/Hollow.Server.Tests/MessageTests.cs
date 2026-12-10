@@ -1,6 +1,6 @@
 using System.Net;
-using Hollow.Server.Conversations;
-using Hollow.Server.Gateway;
+using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Gateway;
 
 namespace Hollow.Server.Tests;
 

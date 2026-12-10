@@ -1,5 +1,5 @@
 using System.Text;
-using Hollow.Server.Attachments;
+using Hollow.Server.Infrastructure.Storage;
 using SkiaSharp;
 
 namespace Hollow.Server.Tests;

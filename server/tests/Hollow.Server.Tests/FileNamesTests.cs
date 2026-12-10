@@ -1,4 +1,4 @@
-using Hollow.Server.Attachments;
+using Hollow.Server.Infrastructure.Storage;
 
 namespace Hollow.Server.Tests;
 

@@ -1,7 +1,7 @@
 using System.Net.Http.Json;
 using System.Net.WebSockets;
-using Hollow.Server.Conversations;
-using Hollow.Server.Gateway;
+using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Gateway;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Hollow.Server.Tests;

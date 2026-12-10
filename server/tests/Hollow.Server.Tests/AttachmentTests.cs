@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
-using Hollow.Server.Attachments;
-using Hollow.Server.Conversations;
-using Hollow.Server.Data;
-using Hollow.Server.Gateway;
+using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Gateway;
+using Hollow.Server.Infrastructure.Storage;
+using Hollow.Server.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 

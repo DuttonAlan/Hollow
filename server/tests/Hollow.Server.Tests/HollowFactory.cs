@@ -1,9 +1,9 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using Hollow.Server.Auth;
-using Hollow.Server.Data;
-using Hollow.Server.Data.Entities;
-using Hollow.Server.Invites;
+using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Data;
+using Hollow.Server.Infrastructure.Data.Entities;
+using Hollow.Server.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;

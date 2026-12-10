@@ -1,5 +1,5 @@
 using System.Net.WebSockets;
-using Hollow.Server.Gateway;
+using Hollow.Server.Infrastructure.Gateway;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Hollow.Server.Tests;

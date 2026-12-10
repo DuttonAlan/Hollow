@@ -1,9 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using Hollow.Server.Auth;
-using Hollow.Server.Invites;
-using Hollow.Server.Users;
+using Hollow.Server.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hollow.Server.Tests;

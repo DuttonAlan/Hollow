@@ -1,6 +1,5 @@
 using System.Net.Http.Json;
-using Hollow.Server.Attachments;
-using Hollow.Server.Conversations;
+using Hollow.Server.Contracts;
 
 namespace Hollow.Server.Tests;
 

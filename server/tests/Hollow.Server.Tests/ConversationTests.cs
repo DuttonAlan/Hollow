@@ -1,8 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
-using Hollow.Server.Conversations;
-using Hollow.Server.Data.Entities;
-using Hollow.Server.Users;
+using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Data.Entities;
 
 namespace Hollow.Server.Tests;
 
