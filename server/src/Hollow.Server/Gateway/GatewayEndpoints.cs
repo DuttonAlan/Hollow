@@ -28,8 +28,7 @@ public static class GatewayEndpoints
                 return Results.BadRequest("Expected a WebSocket upgrade request.");
             }
 
-            // TODO(#13): authenticate the connection and use the user ID from the access token.
-            // Until then every connection is an anonymous user of its own.
+            // Connections are not authenticated: each one is an anonymous user of its own.
             var userId = Guid.CreateVersion7();
 
             using var socket = await context.WebSockets.AcceptWebSocketAsync();

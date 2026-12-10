@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Temporary test-call view for M0 (#9: Windows ↔ macOS call). Replaced by the real call UI in M4.
+  // Test-call view: joins a LiveKit room to try voice and screen sharing between machines.
   import { Room, RoomEvent, Track, type RemoteTrack } from "livekit-client";
   import { onDestroy } from "svelte";
   import { createDevToken } from "./devToken";
@@ -106,7 +106,7 @@
 
 <h1>Test call</h1>
 <p class="hint">
-  Temporary view for testing LiveKit calls. Leave <em>Token</em> empty to sign one here with the dev key/secret.
+  View for testing LiveKit calls. Leave <em>Token</em> empty to sign one here with the dev key/secret.
 </p>
 
 <fieldset disabled={!!room}>

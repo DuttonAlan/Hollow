@@ -1,6 +1,6 @@
 /*
  * Appearances: each one sets the colour roles below, and components use only these roles, never raw colours.
- * A new appearance is one more block here, chosen by <html data-appearance="…">; dark is the default.
+ * <html data-appearance="…"> picks the set; dark is the default.
  *
  * The values follow Authora's Branding (BrandingPalette.cs): the Neutral tone with the Green accent preset #15803d.
  * As there, the light accent is the preset itself, the dark accent is lightened until it reaches 7:1 on --surface,

@@ -2,8 +2,6 @@
 
 A small, self-hosted chat and voice app for a group of friends: invite-only accounts, 1:1 and group chats, screenshots and files, voice calls and screen sharing. One server you run yourself, a desktop client for macOS and Windows.
 
-> Status: **M0 – Foundations.** The server and client run, but there are no accounts or chats yet. See the [milestones](https://github.com/DuttonAlan/Hollow/milestones).
-
 ## Stack
 
 | Part | Tech |
@@ -96,7 +94,7 @@ All IDs are UUIDv7, so sorting by ID sorts by creation time.
 
 ## Testing a call between two machines
 
-The client has a temporary **Test call** view (until real calls land in M4).
+The client has a **Test call** view for trying LiveKit calls and screen sharing between machines.
 
 1. On the Mac, start LiveKit so other machines can reach it:
    ```bash

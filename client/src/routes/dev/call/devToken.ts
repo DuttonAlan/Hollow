@@ -1,5 +1,5 @@
 // Signs a LiveKit access token in the client. ONLY for testing against a dev LiveKit server
-// (`livekit-server --dev` uses key "devkey" / secret "secret"). Real tokens come from the server (#32).
+// (`livekit-server --dev` uses key "devkey" / secret "secret").
 
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

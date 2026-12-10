@@ -1,7 +1,6 @@
 <div class="empty">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>
-  <h1>No conversations yet</h1>
-  <p>Accounts and chats arrive in M1.</p>
+  <h1>No conversations</h1>
 </div>
 
 <style>

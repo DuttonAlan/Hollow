@@ -6,7 +6,7 @@ Clients keep one WebSocket open to the server for real-time events:
 ws(s)://<server>/ws
 ```
 
-Authentication is added in M1 (#13). Until then every connection is an anonymous user of its own.
+Connections are not authenticated: every connection is an anonymous user of its own.
 
 ## Envelope
 

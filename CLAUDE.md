@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Hollow is a small, self-hosted chat and voice app for a group of friends: an ASP.NET Core server, a Tauri + SvelteKit desktop client for macOS and Windows, and a self-hosted LiveKit SFU for calls. See [README.md](README.md) for setup and [docs/protocol.md](docs/protocol.md) for the WebSocket gateway. Work is planned in GitHub milestones (M0 Foundations, M1 accounts and chats, …, M4 calls).
+Hollow is a small, self-hosted chat and voice app for a group of friends: an ASP.NET Core server, a Tauri + SvelteKit desktop client for macOS and Windows, and a self-hosted LiveKit SFU for calls. See [README.md](README.md) for setup and [docs/protocol.md](docs/protocol.md) for the WebSocket gateway.
 
 ## Working agreements
 
@@ -46,14 +46,14 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - `$lib` is replaced by the `#lib` subpath import (package.json `imports`). Imports name the file with its extension: `import { settings } from "#lib/settings.svelte.ts"`.
 - Shared reactive state lives in `*.svelte.ts` modules (see `gateway.svelte.ts`, `settings.svelte.ts`).
 - Settings persist in the webview's `localStorage`.
-- `src/routes/dev/` holds temporary developer views (the LiveKit test call), to be removed once the real feature lands.
+- `src/routes/dev/` holds developer views (the LiveKit test call).
 - On macOS, test microphone, camera and screen sharing with a bundled app (`npm run tauri build -- --bundles app`): `Info.plist` permissions don't apply to `tauri dev`.
 
 ## Visual style
 
 - **Colors** come from Authora's Branding: the Neutral tone with the Green accent preset `#15803d`. In dark mode the accent is lightened until it reaches 7:1 contrast on `--surface`, giving `#73b38b`. The colors are in [client/src/lib/styles/appearances.css](client/src/lib/styles/appearances.css), and the mockup is the [design canvas](https://claude.ai/artifact/RUi8VPx45qZzHn9b7BGGKy).
-- **Dark first.** `<html data-appearance="dark">` is the default and a light set exists. User-selectable appearances come later as more `[data-appearance]` blocks.
-- **Use only the color role names** (`--bg`, `--surface`, `--surface-2`, `--hover`, `--text`, `--text-2`, `--line`, `--line-strong`, `--accent`, `--accent-hover`, `--accent-soft`, `--on-accent`, `--ok`, `--warn`, `--bad`), never raw colors in components. This is what makes appearances work.
+- **Dark first.** `<html data-appearance="dark">` is the default, and a light set exists in the same file.
+- **Use only the color role names** (`--bg`, `--surface`, `--surface-2`, `--hover`, `--text`, `--text-2`, `--line`, `--line-strong`, `--accent`, `--accent-hover`, `--accent-soft`, `--on-accent`, `--ok`, `--warn`, `--bad`), never raw colors in components, so a color set changes in one place.
 - `--accent` marks what you can act on and where you are. `--ok`, `--warn` and `--bad` only ever mean a state, such as online, away or failed.
 - **Font:** Rubik (`@fontsource-variable/rubik`), bundled with the app and never loaded from a CDN. Weights 400, 500 and 600.
 - **8px grid.** Use `--space-8` to `--space-64`; `--space-4` is only for tight inner gaps such as icon to label or badge padding. Body text is 16/24, small text 13/16, titles 20/32 and 24/32 (`--font-size-*` and `--line-height-*`). Buttons, inputs and list rows are `--control` (40px) tall, with `--radius-sm` (8px) corners on controls and `--radius` (16px) on cards.

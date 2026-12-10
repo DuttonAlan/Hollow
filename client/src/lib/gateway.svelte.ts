@@ -1,5 +1,4 @@
 // Minimal client for the server's WebSocket gateway. See docs/protocol.md.
-// Reconnect handling is tracked in #43.
 
 export interface Envelope<T = unknown> {
   type: string;
