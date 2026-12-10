@@ -8,7 +8,7 @@ namespace Hollow.Server.Gateway;
 
 /// <summary>
 /// Every gateway frame, in both directions: <c>{ "type": "...", "data": { ... } }</c>.
-/// See docs/protocol.md.
+/// See docs/reference/protocol.md.
 /// </summary>
 public sealed record GatewayEnvelope(
     [property: JsonPropertyName("type")] string Type,
@@ -23,7 +23,7 @@ public sealed record GatewayEnvelope(
 }
 
 /// <summary>
-/// Event type names. Keep in sync with docs/protocol.md and the client.
+/// Event type names. Keep in sync with docs/reference/protocol.md and the client.
 /// </summary>
 public static class GatewayEvents
 {

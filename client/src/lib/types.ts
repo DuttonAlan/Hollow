@@ -1,4 +1,4 @@
-// Shapes of the server's JSON. See docs/protocol.md.
+// Shapes of the server's JSON. See docs/reference/protocol.md.
 
 export interface User {
   id: string;

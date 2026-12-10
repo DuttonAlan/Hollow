@@ -16,10 +16,10 @@ A small, self-hosted chat and voice app for a group of friends: invite-only acco
 server/   ASP.NET Core server (Hollow.slnx, src/Hollow.Server, tests/Hollow.Server.Tests)
 client/   Tauri + SvelteKit desktop client
 deploy/   Docker Compose and deployment files
-docs/     Protocol and design docs
+docs/     How-to guides, reference and explanation
 ```
 
-## Running locally
+## Quick start
 
 ### Prerequisites
 
@@ -35,7 +35,7 @@ cp deploy/.env.example deploy/.env
 docker compose -f deploy/compose.dev.yaml up -d
 ```
 
-This starts Postgres on `localhost:5432` and a LiveKit dev server on `ws://localhost:7880` (API key `devkey`, secret `secret`). If port 5432 is taken, set `POSTGRES_PORT` in `deploy/.env` (see the comment there).
+This starts Postgres on `localhost:5432` and a LiveKit dev server on `ws://localhost:7880` (API key `devkey`, secret `secret`). If port 5432 is taken, [use a different port](docs/how-to/use-a-different-postgres-port.md).
 
 ### 2. Server
 
@@ -48,7 +48,7 @@ The server listens on `http://localhost:5080` and applies database migrations on
 
 - `GET /health`: is the process up
 - `GET /health/ready`: can it reach the database
-- `/auth`, `/users`, `/invites`, `/conversations`: HTTP API, and `/ws`: WebSocket gateway, see [docs/protocol.md](docs/protocol.md)
+- `/auth`, `/users`, `/invites`, `/conversations`: HTTP API, and `/ws`: WebSocket gateway, see the [protocol reference](docs/reference/protocol.md)
 
 On a server without accounts, the log shows a bootstrap invite code:
 
@@ -79,45 +79,13 @@ cd client && npm run check
 
 Server tests run against a real Postgres that [Testcontainers](https://dotnet.testcontainers.org/) starts in Docker, so Docker (or OrbStack) must be running.
 
-## Configuration
+## Documentation
 
-The server reads `appsettings.json`, then `appsettings.{Environment}.json`, then user secrets (Development only), then environment variables. Nested keys use `__` in environment variables:
+The documentation is in [docs/](docs/README.md):
 
-| Setting | Environment variable | Default |
-|---|---|---|
-| Postgres connection string | `ConnectionStrings__Hollow` | Development: `localhost:5432`, db/user/password `hollow` |
-| Apply migrations on startup | `Database__MigrateOnStartup` | `true` in Development, otherwise `false` |
-| Access token signing key, at least 32 bytes. **Required** outside Development; generate one with `openssl rand -base64 48` | `Auth__SigningKey` | a fixed key in Development only |
-| Access token lifetime | `Auth__AccessTokenMinutes` | `15` |
-| Refresh token lifetime | `Auth__RefreshTokenDays` | `30` |
-| Requests per minute and IP to `/auth/*` | `Auth__RateLimitPerMinute` | `30` |
-| Allowed client origins (CORS) | `Cors__AllowedOrigins__0`, `__1`, … | Tauri origins (+ `localhost:1420` in Development) |
-| Client heartbeat interval | `Gateway__HeartbeatIntervalSeconds` | `30` |
-
-Logs are JSON on stdout, except in Development where they are single-line text.
-
-## Database migrations
-
-```bash
-cd server
-dotnet tool restore
-dotnet ef migrations add <Name> --project src/Hollow.Server --output-dir Data/Migrations
-```
-
-All IDs are UUIDv7, so sorting by ID sorts by creation time.
-
-## Testing a call between two machines
-
-The client has a **Test call** view for trying LiveKit calls and screen sharing between machines.
-
-1. On the Mac, start LiveKit so other machines can reach it:
-   ```bash
-   livekit-server --dev --bind 0.0.0.0
-   ```
-   or set `LIVEKIT_NODE_IP` in `deploy/.env` to the Mac's LAN IP and use the compose stack.
-2. On both machines open **Test call**, set the LiveKit URL to `ws://<mac-ip>:7880`, use the same room name and a different identity, and press **Join**. Leaving *Token* empty signs a dev token with `devkey`/`secret`.
-
-macOS notes: grant Screen Recording in System Settings for screen sharing, and test with a bundled app (`npm run tauri build -- --bundles app`), not `tauri dev`: the microphone and camera entries in `Info.plist` only apply to the bundled app.
+- **How-to guides**: [use a different Postgres port](docs/how-to/use-a-different-postgres-port.md), [add a database migration](docs/how-to/add-a-database-migration.md), [test a call between two machines](docs/how-to/test-a-call-between-two-machines.md)
+- **Reference**: [protocol](docs/reference/protocol.md), [configuration](docs/reference/configuration.md)
+- **Explanation**: [sessions and tokens](docs/explanation/sessions-and-tokens.md), [time-ordered IDs](docs/explanation/time-ordered-ids.md)
 
 ## License
 

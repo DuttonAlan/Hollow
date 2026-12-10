@@ -1,4 +1,4 @@
-// Client for the server's WebSocket gateway. See docs/protocol.md.
+// Client for the server's WebSocket gateway. See docs/reference/protocol.md.
 // Reconnects with backoff while started; each connection authenticates with a fresh access token.
 
 export interface Envelope<T = unknown> {
