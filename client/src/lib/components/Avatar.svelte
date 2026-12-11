@@ -8,9 +8,11 @@
     size?: 24 | 32 | 40 | 64;
     /** Groups get rounded squares, people circles. */
     group?: boolean;
+    /** Adds a green dot. Nothing is shown for people who are offline. */
+    online?: boolean;
   }
 
-  let { id, name, size = 40, group = false }: Props = $props();
+  let { id, name, size = 40, group = false, online = false }: Props = $props();
 
   // As many as there are --avatar-* and --avatar-group-* colors in appearances.css.
   const PERSON_COLORS = 5;
@@ -23,18 +25,43 @@
   });
 </script>
 
-<span
-  class="avatar"
-  class:large={size === 40}
-  class:huge={size === 64}
-  class:group
-  style:width="{size}px"
-  style:height="{size}px"
-  style:background="var({color})"
-  aria-hidden="true">{initial(name)}</span
->
+<span class="frame">
+  <span
+    class="avatar"
+    class:large={size === 40}
+    class:huge={size === 64}
+    class:group
+    class:online
+    style:width="{size}px"
+    style:height="{size}px"
+    style:background="var({color})"
+    aria-hidden="true">{initial(name)}</span
+  >
+  {#if online}<span class="dot" role="img" aria-label="Online" title="Online"></span>{/if}
+</span>
 
 <style>
+  .frame {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  /* Leaves a gap around the dot, whatever is behind the avatar. */
+  .online {
+    mask: radial-gradient(circle at calc(100% - 3px) calc(100% - 3px), transparent 6px, black 6.5px);
+  }
+
+  .dot {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+
   .avatar {
     display: inline-flex;
     align-items: center;

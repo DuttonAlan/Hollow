@@ -3,6 +3,7 @@
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
+  import { presence } from "#lib/presence.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { settings } from "#lib/settings.svelte.ts";
   import type { Conversation } from "#lib/types.ts";
@@ -49,16 +50,21 @@
   {@const href = `/c/${conversation.id}`}
   {@const unread = conversation.unreadCount}
   {@const active = page.url.pathname === href}
+  {@const partner = conversation.kind === "direct" ? chat.partner(conversation) : undefined}
   <a {href} class="conversation" class:active class:unread={unread > 0} aria-current={active ? "page" : undefined}>
     <Avatar
       id={chat.avatarId(conversation)}
       name={chat.title(conversation)}
       size={24}
       group={conversation.kind === "group"}
+      online={!!partner && presence.isOnline(partner.id)}
     />
     <span class="title">{chat.title(conversation)}</span>
     {#if calls.get(conversation.id)}
       <span class="call" role="img" aria-label="Call in progress" title="Call in progress"><Icon name="speaker" size={16} /></span>
+    {/if}
+    {#if conversation.isMuted}
+      <span class="muted" role="img" aria-label="Notifications off" title="Notifications off"><Icon name="bellOff" size={16} /></span>
     {/if}
     {#if unread > 0}
       <span class="badge" role="img" aria-label="{unread} unread">{unread > 99 ? "99+" : unread}</span>
@@ -268,6 +274,12 @@
     display: flex;
     flex-shrink: 0;
     color: var(--accent);
+  }
+
+  .muted {
+    display: flex;
+    flex-shrink: 0;
+    color: var(--text-2);
   }
 
   .badge {

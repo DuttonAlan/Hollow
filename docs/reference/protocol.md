@@ -19,7 +19,8 @@ Accounts are invite-only. Register, login and refresh all return the same pair o
 ```
 
 - **Access token**: a JWT valid for 15 minutes. Send it as `Authorization: Bearer <token>`, or as the `access_token` query parameter when opening the gateway.
-- **Refresh token**: valid for 30 days and works **once**. `POST /auth/refresh` returns a new pair and invalidates the old refresh token. Presenting an already-used refresh token again revokes the whole session (that token and every token refreshed from it), so a copied token stops working for both holders. Clients must therefore never send two refreshes with the same token.
+- **Refresh token**: valid for 30 days and works **once**. `POST /auth/refresh` returns a new pair and invalidates the old refresh token. Presenting an already-used refresh token again revokes the whole session (that token and every token refreshed from it), so a copied token stops working for both holders.
+- **Retrying a refresh**: if the answer never arrived, the client can send the same refresh token again within 5 minutes (`Auth:RefreshRetrySeconds`), as long as the token from the lost answer hasn't been used. It gets a new pair, and the lost token becomes invalid. Presenting that one later revokes the session, so clients must not send two refreshes with the same token at once.
 
 When the server has no accounts, it logs a bootstrap invite code at startup. The account registered with it is an admin; admins create further invites.
 
@@ -67,7 +68,8 @@ A conversation:
   "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice" }],
   "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "createdAt": "…", "editedAt": null, "nonce": null },
   "lastActivityAt": "2026-12-10T18:00:00+00:00",
-  "unreadCount": 2
+  "unreadCount": 2,
+  "isMuted": false
 }
 ```
 
@@ -75,6 +77,7 @@ A conversation:
 - `members` are sorted by when they joined.
 - `lastActivityAt` is the time of the latest message, or of creation if there is none.
 - `unreadCount` is the number of messages from others after the caller's read position, so it differs per member.
+- `isMuted` is whether the caller turned notifications off for it. It also differs per member. The server sends the same events either way, and clients don't notify or ring.
 - `editedAt` on a message is the time of its latest edit, or null.
 - `attachments` on a message are its [files](#attachments), in the order the sender gave them.
 
@@ -85,6 +88,7 @@ A conversation:
 | `GET /conversations/{id}/messages?before=&limit=` | | 200 `{ messages, authors, hasMore }` |
 | `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds }` | 201 the message |
 | `POST /conversations/{id}/read` | `{ messageId }` | 204 |
+| `POST /conversations/{id}/mute` | `{ muted }` | 204 |
 | `PATCH /messages/{id}` | `{ content }` | 200 the message · 403 not the author |
 | `DELETE /messages/{id}` | | 204 · 403 not the author |
 
@@ -186,6 +190,8 @@ There are two layers:
 1. **Protocol pings.** The server sends WebSocket ping frames every 20 s and closes the connection if no pong comes back within 20 s. Browsers and webviews answer these automatically.
 2. **Application heartbeat.** Webviews can't see protocol pings, so clients send a `ping` every `heartbeatIntervalMs` (from `hello`) to notice dead connections themselves. Treat a missing `pong` as a broken connection.
 
+After losing the connection, clients connect again with growing delays. Everything they need to catch up is in [`ready`](#ready).
+
 ### Server → client
 
 #### `hello`
@@ -198,11 +204,13 @@ Sent once, right after the connection opens.
 
 #### `ready`
 
-Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them and the largest file the server accepts. After a reconnect, clients replace their conversation list and calls with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
+Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated) and the largest file the server accepts. After a reconnect, clients replace their conversation list, calls and online users with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
 
 ```json
-{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "maxAttachmentBytes": 26214400 } }
+{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "maxAttachmentBytes": 26214400 } }
 ```
+
+`onlineUserIds` covers all users of the server, including the signed-in one. Other events can arrive between `hello` and `ready`. A `presence.updated` among them is newer than this list.
 
 If the account no longer exists, the server closes the connection with status 1008 instead.
 
@@ -215,7 +223,7 @@ The user has a new conversation: they or someone else created it, or they were a
 The conversation changed. `data` is the whole conversation as this user sees it, which replaces the one they have. Sent
 
 - to every member after a rename, a change of owner, or a deleted message (which can change `lastMessage`, `lastActivityAt` and `unreadCount`);
-- only to the user's own connections when they mark it as read, so their other devices update the unread count.
+- only to the user's own connections when they mark it as read, mute or unmute it, so their other devices follow.
 
 New messages don't cause this event: clients update `lastMessage`, `lastActivityAt` and `unreadCount` from `message.created`. Events from simultaneous requests can arrive in either order, so this one may carry an older `lastMessage` than a `message.created` before it.
 
@@ -257,7 +265,7 @@ A message was deleted. Sent to every member's connections, followed by `conversa
 
 #### `call.started`
 
-A [call](#calls) started in one of the user's conversations. `data` is the call. Sent to every member's connections, including those of the user who started it, and to users who are added to a group while a call is running. Clients ring on this event, unless the user started the call or is in it.
+A [call](#calls) started in one of the user's conversations. `data` is the call. Sent to every member's connections, including those of the user who started it, and to users who are added to a group while a call is running. Clients ring on this event, unless the user started the call, is in it or muted the conversation.
 
 #### `call.participant_joined`, `call.participant_left`
 
@@ -274,6 +282,16 @@ The last participant left. `id` is the call's ID. Sent to every member's connect
 ```json
 { "type": "call.ended", "data": { "id": "0193…", "conversationId": "0193…" } }
 ```
+
+#### `presence.updated`
+
+A user came online or went offline. Sent to every connection on the server except that user's own.
+
+```json
+{ "type": "presence.updated", "data": { "userId": "0193…", "isOnline": true } }
+```
+
+A user is online while at least one of their devices is connected, and for another 10 seconds after the last one disconnects (`Gateway:OfflineDelaySeconds`). Reconnecting within that time sends nothing.
 
 #### `pong`
 

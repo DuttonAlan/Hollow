@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import { ApiError, errorMessage } from "#lib/api.ts";
   import { chat } from "#lib/chat.svelte.ts";
+  import { presence } from "#lib/presence.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import type { Conversation, User } from "#lib/types.ts";
   import Avatar from "./Avatar.svelte";
@@ -81,7 +82,7 @@
   <ul>
     {#each conversation.members as member (member.id)}
       <li>
-        <Avatar id={member.id} name={member.displayName} size={32} />
+        <Avatar id={member.id} name={member.displayName} size={32} online={presence.isOnline(member.id)} />
         <span class="names">
           <span class="display">{member.displayName}{member.id === session.user?.id ? " (you)" : ""}</span>
           <span class="username">@{member.username}</span>

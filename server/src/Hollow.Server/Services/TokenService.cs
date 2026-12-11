@@ -25,44 +25,57 @@ public sealed class TokenService(HollowDbContext db, IOptions<AuthOptions> optio
     /// <summary>
     /// Starts a new session (refresh token family) for the user.
     /// </summary>
-    public Task<AuthResponse> IssueAsync(User user, CancellationToken ct) => IssueAsync(user, Ids.New(), ct);
+    public Task<AuthResponse> IssueAsync(User user, CancellationToken ct) => IssueAsync(user, Ids.New(), previousId: null, ct);
 
     /// <summary>
     /// Exchanges a refresh token for a new pair. Returns null if the token is unknown, expired or revoked.
-    /// A revoked token being used again means it was copied, so the whole family is revoked.
+    /// A used token works again for a short while if its successor is unused, as the client may never have received
+    /// that one. Otherwise, using it again means it was copied, so the whole family is revoked.
     /// </summary>
     public async Task<AuthResponse?> RefreshAsync(string refreshToken, CancellationToken ct)
     {
-        var hash = Hash(refreshToken);
-        var token = await db.RefreshTokens.AsNoTracking().Include(t => t.User).FirstOrDefaultAsync(t => t.TokenHash == hash, ct);
-        if (token is null)
+        // One transaction, so a client that hangs up halfway isn't left with a used token and no successor.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var response = await RefreshLockedAsync(Hash(refreshToken), ct);
+        await transaction.CommitAsync(ct);
+        return response;
+    }
+
+    private async Task<AuthResponse?> RefreshLockedAsync(byte[] hash, CancellationToken ct)
+    {
+        // The lock makes simultaneous requests with the same token take turns.
+        var rows = await db.RefreshTokens
+            .FromSql($"SELECT * FROM refresh_tokens WHERE token_hash = {hash} FOR UPDATE")
+            .AsNoTracking()
+            .ToListAsync(ct);
+        if (rows.SingleOrDefault() is not { } token)
         {
             return null;
         }
 
         var now = DateTimeOffset.UtcNow;
-        if (token.RevokedAt is not null)
+        if (token.RevokedAt is { } revokedAt)
         {
-            await RevokeFamilyAsync(token.FamilyId, ct);
+            var mayRetry = revokedAt.AddSeconds(Options.RefreshRetrySeconds) > now;
+            if (!mayRetry || !await RevokeUnusedSuccessorAsync(token.Id, now, ct))
+            {
+                await RevokeFamilyAsync(token.FamilyId, ct);
+                return null;
+            }
+        }
+        else if (token.ExpiresAt <= now)
+        {
             return null;
         }
-
-        if (token.ExpiresAt <= now)
+        else
         {
-            return null;
+            await db.RefreshTokens
+                .Where(t => t.Id == token.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
         }
 
-        // Conditional update, so two concurrent refreshes with the same token can't both succeed.
-        var revoked = await db.RefreshTokens
-            .Where(t => t.Id == token.Id && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
-        if (revoked == 0)
-        {
-            await RevokeFamilyAsync(token.FamilyId, ct);
-            return null;
-        }
-
-        return await IssueAsync(token.User, token.FamilyId, ct);
+        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == token.UserId, ct);
+        return await IssueAsync(user, token.FamilyId, token.Id, ct);
     }
 
     /// <summary>
@@ -78,7 +91,7 @@ public sealed class TokenService(HollowDbContext db, IOptions<AuthOptions> optio
         }
     }
 
-    private async Task<AuthResponse> IssueAsync(User user, Guid familyId, CancellationToken ct)
+    private async Task<AuthResponse> IssueAsync(User user, Guid familyId, Guid? previousId, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         var accessExpires = now.AddMinutes(Options.AccessTokenMinutes);
@@ -103,6 +116,7 @@ public sealed class TokenService(HollowDbContext db, IOptions<AuthOptions> optio
         {
             UserId = user.Id,
             FamilyId = familyId,
+            PreviousId = previousId,
             TokenHash = Hash(refreshToken),
             CreatedAt = now,
             ExpiresAt = refreshExpires,
@@ -111,6 +125,14 @@ public sealed class TokenService(HollowDbContext db, IOptions<AuthOptions> optio
 
         return new AuthResponse(accessToken, accessExpires, refreshToken, refreshExpires, CurrentUserDto.From(user));
     }
+
+    /// <summary>
+    /// Returns false if the successor was used, replaced or revoked already.
+    /// </summary>
+    private async Task<bool> RevokeUnusedSuccessorAsync(Guid tokenId, DateTimeOffset now, CancellationToken ct) =>
+        await db.RefreshTokens
+            .Where(t => t.PreviousId == tokenId && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct) > 0;
 
     private async Task RevokeFamilyAsync(Guid familyId, CancellationToken ct)
     {

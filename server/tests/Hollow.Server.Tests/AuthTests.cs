@@ -113,15 +113,81 @@ public sealed class AuthTests(HollowFactory factory) : IClassFixture<HollowFacto
         using var user = await factory.CreateUserAsync();
         using var client = factory.CreateClient();
         var first = user.Auth.RefreshToken;
+        var second = await RefreshAsync(client, first);
+        var third = await RefreshAsync(client, second);
+        Assert.Equal(3, new[] { first, second, third }.Distinct().Count());
 
-        var rotated = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(first));
-        Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
-        var second = (await ReadAuthAsync(rotated)).RefreshToken;
-        Assert.NotEqual(first, second);
+        // The second token was used, so it did arrive. The first one again looks like theft and takes the third down.
+        await AssertRefusedAsync(client, first);
+        await AssertRefusedAsync(client, third);
+    }
 
-        // Using the old token again looks like theft: it fails and takes the new token down with it.
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(first))).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(second))).StatusCode);
+    [Fact]
+    public async Task Refresh_can_be_retried_if_the_answer_was_lost()
+    {
+        using var user = await factory.CreateUserAsync();
+        using var client = factory.CreateClient();
+        var first = user.Auth.RefreshToken;
+
+        await RefreshAsync(client, first);
+        await RefreshAsync(client, first);
+        var received = await RefreshAsync(client, first);
+
+        await RefreshAsync(client, received);
+    }
+
+    [Fact]
+    public async Task Retrying_a_refresh_replaces_the_token_issued_before()
+    {
+        using var user = await factory.CreateUserAsync();
+        using var client = factory.CreateClient();
+        var first = user.Auth.RefreshToken;
+        var replaced = await RefreshAsync(client, first);
+        var current = await RefreshAsync(client, first);
+
+        // Both exist, so two clients hold a copy of the first token.
+        await AssertRefusedAsync(client, replaced);
+        await AssertRefusedAsync(client, current);
+    }
+
+    [Fact]
+    public async Task Refresh_can_not_be_retried_later()
+    {
+        using var user = await factory.CreateUserAsync();
+        using var client = factory.CreateClient();
+        var first = user.Auth.RefreshToken;
+        var second = await RefreshAsync(client, first);
+        await factory.WithDbAsync(db => db.RefreshTokens
+            .Where(t => t.UserId == user.Id && t.RevokedAt != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTimeOffset.UtcNow.AddMinutes(-6))));
+
+        await AssertRefusedAsync(client, first);
+        await AssertRefusedAsync(client, second);
+    }
+
+    [Fact]
+    public async Task Simultaneous_refreshes_leave_one_working_token()
+    {
+        using var user = await factory.CreateUserAsync();
+        using var client = factory.CreateClient();
+
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => RefreshAsync(client, user.Auth.RefreshToken)));
+
+        Assert.Equal(1, await factory.WithDbAsync(db =>
+            db.RefreshTokens.CountAsync(t => t.UserId == user.Id && t.RevokedAt == null)));
+    }
+
+    [Fact]
+    public async Task Logout_also_ends_a_session_that_was_just_refreshed()
+    {
+        using var user = await factory.CreateUserAsync();
+        using var client = factory.CreateClient();
+        var first = user.Auth.RefreshToken;
+        var second = await RefreshAsync(client, first);
+
+        await client.PostAsJsonAsync("/auth/logout", new RefreshRequest(second));
+
+        await AssertRefusedAsync(client, first);
     }
 
     [Fact]
@@ -164,6 +230,18 @@ public sealed class AuthTests(HollowFactory factory) : IClassFixture<HollowFacto
 
     private static Task<HttpResponseMessage> RegisterAsync(HttpClient client, string username, string code) =>
         client.PostAsJsonAsync("/auth/register", new RegisterRequest(username, "Display", Password, code));
+
+    private static async Task<string> RefreshAsync(HttpClient client, string refreshToken)
+    {
+        var response = await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(refreshToken));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await ReadAuthAsync(response)).RefreshToken;
+    }
+
+    private static async Task AssertRefusedAsync(HttpClient client, string refreshToken) =>
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync("/auth/refresh", new RefreshRequest(refreshToken))).StatusCode);
 
     private static async Task<AuthResponse> ReadAuthAsync(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<AuthResponse>(TestJson.Options))!;

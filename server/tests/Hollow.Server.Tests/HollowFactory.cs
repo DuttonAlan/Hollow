@@ -28,6 +28,11 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
     public const int MaxFileBytes = 1024 * 1024;
 
     /// <summary>
+    /// How long users still count as online after disconnecting.
+    /// </summary>
+    public const int OfflineDelaySeconds = 1;
+
+    /// <summary>
     /// Stands in for LiveKit's API.
     /// </summary>
     public FakeLiveKit LiveKit { get; } = new();
@@ -66,6 +71,7 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Auth:SigningKey", "hollow-test-signing-key-0123456789abcdef");
         builder.UseSetting("Auth:RateLimitPerMinute", "100000");
+        builder.UseSetting("Gateway:OfflineDelaySeconds", $"{OfflineDelaySeconds}");
         builder.UseSetting("Attachments:Path", _storagePath);
         builder.UseSetting("Attachments:MaxFileBytes", $"{MaxFileBytes}");
         builder.UseSetting("LiveKit:Url", FakeLiveKit.Url);

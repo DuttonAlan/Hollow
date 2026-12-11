@@ -33,7 +33,12 @@ interface ProblemDetails {
 
 export async function request<T>(serverUrl: string, path: string, options: RequestOptions = {}): Promise<T> {
   const res = await send(serverUrl, path, options, 15_000);
-  return (res.status === 204 ? undefined : await res.json()) as T;
+  if (res.status === 204) return undefined as T;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new NetworkError(`The connection to ${serverUrl} was interrupted.`);
+  }
 }
 
 /** Downloads a file into memory. */

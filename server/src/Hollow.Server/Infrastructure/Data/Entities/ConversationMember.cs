@@ -15,4 +15,9 @@ public class ConversationMember
     /// Not a foreign key: the position stays valid when that message is deleted.
     /// </summary>
     public Guid? LastReadMessageId { get; set; }
+
+    /// <summary>
+    /// The member doesn't want to be notified of messages and calls. Clients apply it.
+    /// </summary>
+    public bool IsMuted { get; set; }
 }

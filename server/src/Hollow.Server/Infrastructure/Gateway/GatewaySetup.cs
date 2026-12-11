@@ -9,6 +9,8 @@ public static class GatewaySetup
     {
         services.Configure<GatewayOptions>(config.GetSection(GatewayOptions.Section));
         services.AddSingleton<ConnectionRegistry>();
+        services.AddSingleton<PresenceTracker>();
+        services.AddHostedService(s => s.GetRequiredService<PresenceTracker>());
         services.AddSingleton<GatewayHandler>();
         return services;
     }

@@ -7,6 +7,7 @@ use tauri::WebviewWindowBuilder;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // The window is described in tauri.conf.json, but created here: only the builder takes a download handler.
             WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?

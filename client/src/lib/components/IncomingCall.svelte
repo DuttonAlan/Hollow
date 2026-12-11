@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
+  import { notifications } from "#lib/notifications.ts";
   import { playRingtone } from "#lib/ringtone.ts";
   import { voice } from "#lib/voice.svelte.ts";
   import Avatar from "./Avatar.svelte";
@@ -17,6 +19,9 @@
   });
   const conversationId = $derived(conversation?.id);
   const caller = $derived(conversationId ? chat.users[calls.get(conversationId)?.startedBy ?? ""]?.displayName : undefined);
+  const text = $derived(
+    conversation?.kind === "group" ? `${caller ?? "Someone"} started a voice call` : "Incoming voice call",
+  );
   const inCall = $derived(voice.conversationId !== null);
 
   $effect(() => {
@@ -27,6 +32,10 @@
     if (!dialog.open) dialog.showModal();
     // Not a button: whoever is typing a message must not answer the call with the next space or Enter.
     heading?.focus();
+  });
+
+  $effect(() => {
+    if (conversationId) untrack(() => notifications.call(conversationId, text));
   });
 
   // Doesn't ring into a call the user is in.
@@ -64,7 +73,7 @@
     />
     <div class="text">
       <h2 id={titleId} bind:this={heading} tabindex="-1">{chat.title(conversation)}</h2>
-      <p>{conversation.kind === "group" ? `${caller ?? "Someone"} started a voice call` : "Incoming voice call"}</p>
+      <p>{text}</p>
       {#if inCall}<p>Accepting leaves the call you're in.</p>{/if}
     </div>
     <div class="actions">

@@ -39,6 +39,7 @@ public static class GatewayEvents
     public const string CallParticipantJoined = "call.participant_joined";
     public const string CallParticipantLeft = "call.participant_left";
     public const string CallEnded = "call.ended";
+    public const string PresenceUpdated = "presence.updated";
     public const string Pong = "pong";
     public const string Error = "error";
 
@@ -52,6 +53,7 @@ public sealed record ReadyData(
     CurrentUserDto User,
     IReadOnlyList<ConversationDto> Conversations,
     IReadOnlyList<CallDto> Calls,
+    IReadOnlyList<Guid> OnlineUserIds,
     long MaxAttachmentBytes);
 
 public sealed record MemberAddedData(Guid ConversationId, UserDto Member);
@@ -63,5 +65,7 @@ public sealed record MessageDeletedData(Guid ConversationId, Guid Id);
 public sealed record CallParticipantData(Guid UserId, CallDto Call);
 
 public sealed record CallEndedData(Guid Id, Guid ConversationId);
+
+public sealed record PresenceData(Guid UserId, bool IsOnline);
 
 public sealed record ErrorData(string Code, string Message);

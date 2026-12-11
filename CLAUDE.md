@@ -48,7 +48,8 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - `JwtBearer` pulls in `Microsoft.Bcl.Cryptography` 10.0.2, which has an advisory; the server project pins a patched 10.0.x directly.
 - Gateway frames are `{ "type", "data" }` JSON envelopes. Any HTTP API or gateway change also updates [docs/reference/protocol.md](docs/reference/protocol.md).
 - Conversations a caller isn't a member of answer 404, not 403.
-- `ConversationDto` is per member (`UnreadCount`). Push it with `gateway.SendConversationAsync`, which loads it for each recipient; never send one member's copy to others.
+- `ConversationDto` is per member (`UnreadCount`, `IsMuted`). Push it with `gateway.SendConversationAsync`, which loads it for each recipient; never send one member's copy to others.
+- Presence: `PresenceTracker` decides who is online and announces it to everyone on the server, with a delay before going offline. Use its `OnlineUserIds` for what users see; `ConnectionRegistry.IsOnline` only says whether a socket is open right now. In tests, `ReceiveAsync` and `ExpectAsync` skip `presence.updated`; use `ReceivePresenceAsync`.
 - Uploaded files go through `IFileStore` (`Infrastructure/Storage/`). Deleting messages leaves their attachment rows with `message_id` null; pass those IDs to `AttachmentCleaner` after the commit, which deletes files and rows.
 - `ImageMetadata` copies only known image blocks. Anything new it should keep must be added to its lists.
 - Calls: LiveKit's rooms are the source of truth. `CallRegistry` (in memory) mirrors them from webhooks and from `CallSyncJob`, and every change goes through `CallService`, which sends the `call.*` events. LiveKit's API, tokens and webhook signatures are in `Infrastructure/LiveKit/`, without an SDK. Tests use `FakeLiveKit`.
@@ -62,12 +63,14 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - Settings persist in the webview's `localStorage`. The refresh token goes to the OS credential store through the `secret_*` Tauri commands (`src-tauri/src/secrets.rs`, `keyring` crate); the access token stays in memory.
 - Routes: `(auth)` holds the signed-out screens (server, login, register), `(app)` everything behind sign-in; the root layout redirects between them. Authenticated calls go through `session.api()`, which refreshes the token when needed.
 - `chat.svelte.ts` holds conversations and messages and applies gateway events. Sending is optimistic and matched to the server's copy by nonce. Gateway events can arrive out of order or after the HTTP response for the same change, so handlers must tolerate both.
+- After a reconnect, `ready` replaces all state, and `chat` reloads the open threads (`stale` marks ones that still need it). New state that the gateway pushes must also be restored from `ready`.
+- `presence.svelte.ts` holds who is online. `notifications.ts` shows desktop notifications through `tauri-plugin-notification`, only in Tauri and while the window isn't focused.
 - Attachments: `uploads.svelte.ts` uploads picked files before sending, `media.ts` fetches images with the token and shows them as blob URLs, `downloads.svelte.ts` saves files through a signed link. The webview's download hook is in `src-tauri/src/downloads.rs`, which is why `lib.rs` creates the window instead of the config (`"create": false`).
-- Calls: `calls.svelte.ts` holds the running and ringing calls of all conversations, `voice.svelte.ts` the one this client is in (LiveKit room, microphone, speakers). WebKit can't choose the output for calls, so the speaker choice only exists on Windows (`canChooseSpeaker`).
+- Calls: `calls.svelte.ts` holds the running and ringing calls of all conversations, `voice.svelte.ts` the one this client is in (LiveKit room, microphone, speakers). When LiveKit gives up reconnecting, `voice` rejoins with a new room, but only while the call is still running. WebKit can't choose the output for calls, so the speaker choice only exists on Windows (`canChooseSpeaker`).
 - Screen sharing: `screens.svelte.ts` holds the user's own share, whose screen is watched, and the pop-out. Rooms connect with `autoSubscribe: false`, and `screens` subscribes to the microphones and the watched screen, so any new kind of track must be added there. `getDisplayMedia` and `requestPictureInPicture` only work straight from a click: don't `await` anything before them.
 - Message markdown is rendered by markdown-it with raw HTML off (`markdown.ts`). Links with `target="_blank"` open in the system browser through `tauri-plugin-opener`.
 - `src/routes/dev/` holds developer views (the LiveKit test call).
-- On macOS, test microphone, camera and screen sharing with a bundled app (`npm run tauri build -- --bundles app`): `Info.plist` permissions don't apply to `tauri dev`.
+- On macOS, test microphone, camera, screen sharing and notifications with a bundled app (`npm run tauri build -- --bundles app`): `Info.plist` permissions don't apply to `tauri dev`, and notifications appear as Terminal's there.
 
 ## Visual style
 
@@ -79,9 +82,3 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - **Font:** Rubik (`@fontsource-variable/rubik`), bundled with the app and never loaded from a CDN. Weights 400, 500 and 600.
 - **8px grid.** Use `--space-8` to `--space-64`; `--space-4` is only for tight inner gaps such as icon to label or badge padding. Body text is 16/24, small text 13/16, titles 20/32 and 24/32 (`--font-size-*` and `--line-height-*`). Buttons, inputs and list rows are `--control` (40px) tall, with `--radius-sm` (8px) corners on controls and `--radius` (16px) on cards.
 - Messages are a flat log (avatar, name, text, grouped by sender), not bubbles.
-
-## Local environment notes
-
-- Port 5432 may already be taken by another local Postgres. Set `POSTGRES_PORT` in `deploy/.env` and point the server at that port with `ConnectionStrings__Hollow` (see [the guide](docs/how-to/use-a-different-postgres-port.md)).
-- Development machines may have only 8 GB of RAM. The first `tauri dev` build compiles hundreds of Rust crates, so avoid running it at the same time as other heavy builds.
-- `gh pr create` has returned HTTP 500 for very large PRs. Retrying later worked.

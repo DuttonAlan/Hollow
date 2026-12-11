@@ -8,6 +8,7 @@
   import MessageList from "#lib/components/MessageList.svelte";
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
+  import { presence } from "#lib/presence.svelte.ts";
   import { filesIn, uploads } from "#lib/uploads.svelte.ts";
   import { voice } from "#lib/voice.svelte.ts";
 
@@ -19,6 +20,8 @@
   const callLabel = $derived(
     inCall ? "Open call" : conversation && calls.get(conversation.id) ? "Join call" : "Start call",
   );
+
+  const muteLabel = $derived(conversation?.isMuted ? "Turn on notifications" : "Turn off notifications");
 
   // Removed from the group while its details were open: don't open them for the next one.
   $effect(() => {
@@ -53,13 +56,24 @@
   <div class="conversation" {ondragover} {ondrop}>
     <header>
       <h1>{chat.title(conversation)}</h1>
-      {#if conversation.kind === "direct" && partner}<span>@{partner.username}</span>{/if}
+      {#if conversation.kind === "direct" && partner}
+        <span>
+          @{partner.username}{#if presence.known}{" · "}{presence.isOnline(partner.id) ? "Online" : "Offline"}{/if}
+        </span>
+      {/if}
       {#if conversation.kind === "group"}
         <span>{conversation.members.length} {conversation.members.length === 1 ? "member" : "members"}</span>
       {/if}
       <div class="actions">
         <button class:active={inCall} onclick={() => voice.join(conversation.id)} aria-label={callLabel} title={callLabel}>
           <Icon name="call" />
+        </button>
+        <button
+          onclick={() => chat.setMuted(conversation.id, !conversation.isMuted)}
+          aria-label={muteLabel}
+          title={muteLabel}
+        >
+          <Icon name={conversation.isMuted ? "bellOff" : "bell"} />
         </button>
         {#if conversation.kind === "group"}
           <button onclick={() => (showDetails = true)} aria-label="Members" title="Members"><Icon name="members" /></button>

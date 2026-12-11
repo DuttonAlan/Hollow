@@ -16,7 +16,15 @@ Every refresh revokes the token that was used and issues a new one. All the toke
 
 This makes theft visible. If someone copies a refresh token, both they and the owner hold the same one. Whoever uses it second presents a token that has already been used. The server can't tell which of them is the thief, so it revokes the whole family: neither can refresh again, and the owner signs in anew. The owner's other devices have their own families and stay signed in.
 
-The cost is that an honest client must never send the same refresh token twice, as that looks exactly like theft. The desktop client therefore lets all concurrent callers share a single refresh request. One case remains: if the server's answer is lost on the way, the client still holds a used token and has to sign in again.
+The cost is that an honest client must not send the same refresh token twice, as that looks like theft. The desktop client therefore lets all concurrent callers share a single refresh request.
+
+## When the answer gets lost
+
+If the connection drops during a refresh, the server has used up the old token but the client never receives the new one. It can only send the old one again.
+
+The server accepts that for 5 minutes, provided the new token hasn't been used. An unused successor is what a lost answer looks like. The server then replaces the successor, so a session never has more than one working refresh token.
+
+This doesn't hide theft, but can delay noticing it. If a thief uses the old token within those minutes, the owner's token is the one that gets replaced. The owner's next refresh presents it, and the whole family is revoked as before.
 
 ## Where tokens are kept
 
