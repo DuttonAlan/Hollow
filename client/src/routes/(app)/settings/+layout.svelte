@@ -21,6 +21,7 @@
         { href: "/settings/appearance", label: "Appearance", icon: "appearance" },
         { href: "/settings/notifications", label: "Notifications", icon: "bell" },
         { href: "/settings/voice", label: "Voice", icon: "mic" },
+        { href: "/settings/app", label: "App", icon: "power" },
       ],
     },
     {

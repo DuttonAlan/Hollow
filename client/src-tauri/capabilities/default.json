@@ -9,10 +9,18 @@
     "core:default",
     "core:window:allow-set-focus",
     "core:window:allow-unminimize",
+    "core:window:allow-show",
+    "core:window:allow-set-badge-count",
+    "core:window:allow-set-overlay-icon",
     "notification:allow-notify",
     "notification:allow-is-permission-granted",
     "notification:allow-register-listener",
     "notification:allow-remove-listener",
-    "opener:allow-open-url"
+    "opener:allow-open-url",
+    "updater:default",
+    "process:allow-restart",
+    "autostart:allow-enable",
+    "autostart:allow-disable",
+    "autostart:allow-is-enabled"
   ]
 }

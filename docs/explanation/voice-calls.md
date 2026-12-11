@@ -24,6 +24,8 @@ Ringing happens in the client. It starts with the `call.started` event and stops
 
 Calls that were already running when the client connected don't ring, since they may have started long ago. Calls in muted conversations don't ring either.
 
+While the user is in a call, a short sound rises when someone joins it and falls when someone leaves. It follows the server's `call.participant_joined` and `call.participant_left` events, and **Settings → Notifications** turns it off.
+
 ## Losing the connection
 
 LiveKit's client repairs short interruptions by itself and gives up after about 40 seconds. Hollow's client then gets a new token and joins again, for up to another minute. The microphone stays muted if it was. A shared screen isn't shared again, because the webview only allows capturing one after a click.

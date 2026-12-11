@@ -1,4 +1,5 @@
-// The call this client is in: the connection to its LiveKit room, the microphone, and who is speaking or muted.
+// The call this client is in: the connection to its LiveKit room, the microphone, and who is speaking or muted. Plays a
+// sound when someone joins or leaves it.
 import {
   ConnectionState,
   DisconnectReason,
@@ -15,7 +16,8 @@ import { gateway } from "#lib/gateway.svelte.ts";
 import { screens } from "#lib/screens.svelte.ts";
 import { session } from "#lib/session.svelte.ts";
 import { saveSettings, settings, type AudioDevice } from "#lib/settings.svelte.ts";
-import type { CallToken } from "#lib/types.ts";
+import { playJoinedSound, playLeftSound } from "#lib/sounds.ts";
+import type { CallParticipantData, CallToken } from "#lib/types.ts";
 
 export type VoiceStatus = "idle" | "connecting" | "connected" | "reconnecting";
 
@@ -52,6 +54,11 @@ class Voice {
   #attempt = 0;
   #applyingMicrophone = false;
   #latencyTimer: ReturnType<typeof setInterval> | undefined;
+
+  constructor() {
+    gateway.on<CallParticipantData>("call.participant_joined", (data) => this.#onParticipantChanged(data, playJoinedSound));
+    gateway.on<CallParticipantData>("call.participant_left", (data) => this.#onParticipantChanged(data, playLeftSound));
+  }
 
   /** Joins the conversation's call, or starts it if there is none. Leaves the current call first. */
   async join(conversationId: string) {
@@ -160,6 +167,11 @@ class Voice {
     clearInterval(this.#latencyTimer);
     this.latencyMs = null;
     void room?.disconnect();
+  }
+
+  #onParticipantChanged({ userId, call }: CallParticipantData, play: () => void) {
+    if (!settings.callSounds || this.status !== "connected" || call.conversationId !== this.conversationId) return;
+    if (userId !== session.user?.id) play();
   }
 
   leave() {

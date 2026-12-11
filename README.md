@@ -87,9 +87,9 @@ Server tests run against a real Postgres that [Testcontainers](https://dotnet.te
 
 The documentation is in [docs/](docs/README.md):
 
-- **How-to guides**: [use a different Postgres port](docs/how-to/use-a-different-postgres-port.md), [add a database migration](docs/how-to/add-a-database-migration.md), [test a call between two machines](docs/how-to/test-a-call-between-two-machines.md)
+- **How-to guides**: [use a different Postgres port](docs/how-to/use-a-different-postgres-port.md), [add a database migration](docs/how-to/add-a-database-migration.md), [test a call between two machines](docs/how-to/test-a-call-between-two-machines.md), [release a new version](docs/how-to/release-a-new-version.md)
 - **Reference**: [protocol](docs/reference/protocol.md), [configuration](docs/reference/configuration.md)
-- **Explanation**: [sessions and tokens](docs/explanation/sessions-and-tokens.md), [time-ordered IDs](docs/explanation/time-ordered-ids.md), [files and images](docs/explanation/files-and-images.md), [connection, presence and notifications](docs/explanation/connection-and-presence.md), [voice calls](docs/explanation/voice-calls.md), [screen sharing](docs/explanation/screen-sharing.md)
+- **Explanation**: [sessions and tokens](docs/explanation/sessions-and-tokens.md), [time-ordered IDs](docs/explanation/time-ordered-ids.md), [files and images](docs/explanation/files-and-images.md), [connection, presence and notifications](docs/explanation/connection-and-presence.md), [voice calls](docs/explanation/voice-calls.md), [screen sharing](docs/explanation/screen-sharing.md), [the desktop app](docs/explanation/desktop-app.md)
 
 ## License
 

@@ -34,7 +34,11 @@ The availability and the custom status belong to the user, not to a device, so t
 
 The client shows them, not the server, so they need Hollow to be running. They appear while its window isn't focused, for messages from others and for calls that ring. After a lost connection, each conversation with missed messages gets one notification with the latest message.
 
-**Settings → Notifications** turns them off, turns their sound off, or hides the message text, so they only say who wrote. These choices belong to the device and are stored with the other settings in the webview. The notification sound is the system's: "Ping" on macOS and the default sound on Windows.
+Closing the window doesn't stop Hollow: it keeps running in the menu bar or notification area, so notifications still come. See [the desktop app](desktop-app.md).
+
+New messages from others also play a short sound, whether or not the window is focused, except for the conversation that is open in the focused window. The sound is Hollow's own and generated in the app, like the ringtone, and plays on the speakers chosen for calls. Notifications themselves are silent, so a message isn't heard twice. Muted conversations play no sound unless the message mentions the user.
+
+**Settings → Notifications** turns notifications off, hides their message text so they only say who wrote, and turns off the sounds for new messages and for people joining or leaving the user's call. These choices belong to the device and are stored with the other settings in the webview.
 
 **Do not disturb** silences everything on all of the user's devices: no notifications, and calls don't ring, not even in the app. Messages still arrive and count as unread, and running calls still show, so nothing is missed by looking.
 

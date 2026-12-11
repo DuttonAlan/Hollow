@@ -3,7 +3,7 @@
   import Icon from "#lib/components/Icon.svelte";
   import MicrophoneTest from "#lib/components/MicrophoneTest.svelte";
   import SettingsHeader from "#lib/components/SettingsHeader.svelte";
-  import { playTestSound } from "#lib/ringtone.ts";
+  import { playTestSound } from "#lib/sounds.ts";
   import { settings } from "#lib/settings.svelte.ts";
   import { MUTE_SHORTCUT } from "#lib/shortcuts.ts";
   import { voice } from "#lib/voice.svelte.ts";

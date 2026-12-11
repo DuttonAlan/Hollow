@@ -9,6 +9,7 @@ Steps for a specific task.
 - [Use a different Postgres port](how-to/use-a-different-postgres-port.md)
 - [Add a database migration](how-to/add-a-database-migration.md)
 - [Test a call between two machines](how-to/test-a-call-between-two-machines.md)
+- [Release a new version](how-to/release-a-new-version.md)
 
 ## Reference
 
@@ -27,6 +28,7 @@ Why Hollow works the way it does.
 - [Connection, presence and notifications](explanation/connection-and-presence.md)
 - [Voice calls](explanation/voice-calls.md)
 - [Screen sharing](explanation/screen-sharing.md)
+- [The desktop app](explanation/desktop-app.md): tray, start with the computer, unread badge, updates
 
 ## Adding a page
 

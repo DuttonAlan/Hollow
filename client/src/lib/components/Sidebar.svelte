@@ -16,6 +16,7 @@
   import NewConversation from "./NewConversation.svelte";
   import StatusDialog from "./StatusDialog.svelte";
   import StatusDot from "./StatusDot.svelte";
+  import UpdateReady from "./UpdateReady.svelte";
   import VoiceStatus from "./VoiceStatus.svelte";
 
   let finding = $state(false);
@@ -186,6 +187,7 @@
     {/each}
   </nav>
 
+  <UpdateReady />
   <VoiceStatus />
 
   <footer>
