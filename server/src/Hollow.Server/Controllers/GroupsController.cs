@@ -1,4 +1,5 @@
 using Hollow.Server.Contracts;
+using Hollow.Server.Controllers.Filters;
 using Hollow.Server.Infrastructure.Auth;
 using Hollow.Server.Infrastructure.Data.Entities;
 using Hollow.Server.Services;
@@ -22,6 +23,18 @@ public sealed class GroupsController(GroupService groups) : ControllerBase
     [HttpPatch("{id:guid}")]
     public Task<ConversationDto> Rename(Guid id, RenameGroupRequest request, CancellationToken ct) =>
         groups.RenameAsync(id, User.GetUserId(), request, ct);
+
+    [HttpPut("{id:guid}/avatar")]
+    [TypeFilter<UploadSizeLimitFilter>]
+    public async Task<ConversationDto> SetAvatar(Guid id, IFormFile file, [FromForm] AvatarCrop crop, CancellationToken ct)
+    {
+        await using var content = file.OpenReadStream();
+        return await groups.SetAvatarAsync(id, User.GetUserId(), content, crop, ct);
+    }
+
+    [HttpDelete("{id:guid}/avatar")]
+    public Task<ConversationDto> RemoveAvatar(Guid id, CancellationToken ct) =>
+        groups.RemoveAvatarAsync(id, User.GetUserId(), ct);
 
     [HttpPost("{id:guid}/members")]
     public Task<ConversationDto> AddMembers(Guid id, AddMembersRequest request, CancellationToken ct) =>

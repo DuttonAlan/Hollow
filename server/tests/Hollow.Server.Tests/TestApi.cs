@@ -70,6 +70,30 @@ public static class TestApi
     public static Task<HttpResponseMessage> TryGetCallTokenAsync(this TestUser user, Guid conversationId) =>
         user.Client.PostAsync(new Uri($"/conversations/{conversationId}/call/token", UriKind.Relative), null);
 
+    public static Task<HttpResponseMessage> TrySetStatusAsync(this TestUser user, SetStatusRequest request) =>
+        user.Client.PutAsJsonAsync("/users/me/status", request);
+
+    public static Task<CurrentUserDto> SetStatusAsync(this TestUser user, SetStatusRequest request) =>
+        ReadAsync<CurrentUserDto>(user.TrySetStatusAsync(request));
+
+    /// <summary>
+    /// Uploads a picture for the user, or with <paramref name="groupId"/> for that group.
+    /// </summary>
+    public static async Task<HttpResponseMessage> TrySetAvatarAsync(
+        this TestUser user, byte[] content, (int X, int Y, int Size)? crop = null, Guid? groupId = null)
+    {
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(content), "file", "picture.png" } };
+        if (crop is { } c)
+        {
+            form.Add(new StringContent($"{c.X}"), "cropX");
+            form.Add(new StringContent($"{c.Y}"), "cropY");
+            form.Add(new StringContent($"{c.Size}"), "cropSize");
+        }
+
+        var path = groupId is { } id ? $"/conversations/{id}/avatar" : "/users/me/avatar";
+        return await user.Client.PutAsync(new Uri(path, UriKind.Relative), form);
+    }
+
     public static async Task<T> ReadAsync<T>(Task<HttpResponseMessage> request)
     {
         var response = await request;

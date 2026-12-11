@@ -51,6 +51,12 @@ public sealed partial class ConnectionRegistry(ILogger<ConnectionRegistry> logge
         SendToUsersAsync([userId], envelope, ct);
 
     /// <summary>
+    /// Sends an event to every connection.
+    /// </summary>
+    public Task SendToEveryoneAsync(GatewayEnvelope envelope, CancellationToken ct = default) =>
+        SendToUsersAsync(_byUser.Keys, envelope, ct);
+
+    /// <summary>
     /// Sends an event to every connection except the given user's own.
     /// </summary>
     public Task SendToOthersAsync(Guid userId, GatewayEnvelope envelope, CancellationToken ct = default) =>

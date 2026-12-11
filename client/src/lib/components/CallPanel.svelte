@@ -1,6 +1,7 @@
 <script lang="ts">
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
+  import { profileCard } from "#lib/profileCard.svelte.ts";
   import { screens } from "#lib/screens.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { voice, type VoiceParticipant } from "#lib/voice.svelte.ts";
@@ -71,10 +72,15 @@
   <ul>
     {#each voice.participants as participant (participant.userId)}
       <li>
-        <span class="avatar" class:speaking={participant.speaking}>
+        <button
+          class="avatar"
+          class:speaking={participant.speaking}
+          onclick={(e) => profileCard.open(participant.userId, e)}
+          aria-label="Profile of {nameOf(participant)}"
+        >
           <Avatar id={participant.userId} name={chat.users[participant.userId]?.displayName ?? "?"} size={screens.watchingId ? 40 : 64} />
           {#if participant.muted}<span class="muted" role="img" aria-label="Muted"><Icon name="micOff" size={16} /></span>{/if}
-        </span>
+        </button>
         <span class="name">{nameOf(participant)}</span>
       </li>
     {/each}
@@ -210,6 +216,10 @@
   .avatar {
     position: relative;
     display: flex;
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
     border-radius: 50%;
     transition: box-shadow 120ms;
   }

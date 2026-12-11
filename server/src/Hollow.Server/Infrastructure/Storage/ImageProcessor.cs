@@ -1,8 +1,8 @@
 namespace Hollow.Server.Infrastructure.Storage;
 
 /// <summary>
-/// Prepares uploaded images: removes their metadata and makes a thumbnail. Only a few at a time, as decoding
-/// takes a lot of memory.
+/// Prepares uploaded images: removes their metadata and makes a thumbnail, or makes a picture for a profile or
+/// group. Only a few at a time, as decoding takes a lot of memory.
 /// </summary>
 public sealed class ImageProcessor : IDisposable
 {
@@ -10,8 +10,7 @@ public sealed class ImageProcessor : IDisposable
 
     /// <summary>
     /// Writes the image without metadata to <paramref name="output"/>, leaving it at its start, and closes the input.
-    /// Returns null if no
-    /// thumbnail can be made. Throws <see cref="InvalidDataException"/> if the file is damaged.
+    /// Returns null if no thumbnail can be made. Throws <see cref="InvalidDataException"/> if the file is damaged.
     /// </summary>
     public async Task<Thumbnail?> ProcessAsync(Stream input, Stream output, ImageFormat format, CancellationToken ct)
     {
@@ -31,6 +30,30 @@ public sealed class ImageProcessor : IDisposable
                     output.Position = 0;
                     return thumbnail;
                 },
+                ct);
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
+    /// <summary>
+    /// Makes an <see cref="AvatarImage"/> from an uploaded file. Throws <see cref="InvalidDataException"/> if it
+    /// isn't an image or is damaged or too large.
+    /// </summary>
+    public async Task<byte[]> CreateAvatarAsync(Stream input, CropSquare? crop, CancellationToken ct)
+    {
+        if (ImageMetadata.Detect(input) is null)
+        {
+            throw new InvalidDataException("The file is not an image.");
+        }
+
+        await _slots.WaitAsync(ct);
+        try
+        {
+            return await Task.Run(
+                () => AvatarImage.Create(input, crop) ?? throw new InvalidDataException("The image can't be decoded."),
                 ct);
         }
         finally

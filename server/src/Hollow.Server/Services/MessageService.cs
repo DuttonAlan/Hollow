@@ -50,7 +50,7 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
         var authorIds = page.Select(m => m.AuthorId).Distinct().ToList();
         var authors = await db.Users.AsNoTracking()
             .Where(u => authorIds.Contains(u.Id))
-            .Select(u => new UserDto(u.Id, u.Username, u.DisplayName))
+            .Select(UserDto.Projection)
             .ToListAsync(ct);
         return new MessagePage(page, authors, hasMore);
     }

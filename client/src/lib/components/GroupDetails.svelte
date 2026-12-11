@@ -3,15 +3,17 @@
   import { ApiError, errorMessage } from "#lib/api.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
+  import { profileCard } from "#lib/profileCard.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import type { Conversation, User } from "#lib/types.ts";
   import Avatar from "./Avatar.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import CropDialog, { PICTURE_TYPES } from "./CropDialog.svelte";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
   import UserSearch from "./UserSearch.svelte";
 
-  // Members of a group. The owner can also rename it and add or remove members.
+  // Members of a group. The owner can also rename it, change its picture and add or remove members.
   let { open = $bindable(false), conversation }: { open?: boolean; conversation: Conversation } = $props();
 
   let name = $state("");
@@ -21,6 +23,9 @@
   let removing = $state<User | null>(null);
   let confirmingRemove = $state(false);
   let confirmingLeave = $state(false);
+  let picking = $state<HTMLInputElement>();
+  let picture = $state<File | null>(null);
+  let cropping = $state(false);
 
   const isOwner = $derived(chat.isOwner(conversation));
   const renamed = $derived(!!name.trim() && name.trim() !== conversation.name);
@@ -55,6 +60,12 @@
     }
   }
 
+  function choose(e: Event & { currentTarget: HTMLInputElement }) {
+    picture = e.currentTarget.files?.[0] ?? null;
+    e.currentTarget.value = "";
+    if (picture) cropping = true;
+  }
+
   function rename(e: SubmitEvent) {
     e.preventDefault();
     if (renamed) void run(() => chat.rename(conversation.id, name.trim()));
@@ -69,6 +80,17 @@
 </script>
 
 <Dialog bind:open title={conversation.name ?? "Group"}>
+  <div class="picture">
+    <Avatar id={conversation.id} name={chat.title(conversation)} size={64} group />
+    {#if isOwner}
+      <button onclick={() => picking?.click()}>{conversation.avatarId ? "Change picture" : "Add a picture"}</button>
+      {#if conversation.avatarId}
+        <button onclick={() => run(() => chat.removeGroupAvatar(conversation.id))} disabled={busy}>Remove</button>
+      {/if}
+      <input bind:this={picking} type="file" accept={PICTURE_TYPES} onchange={choose} hidden />
+    {/if}
+  </div>
+
   {#if isOwner}
     <form onsubmit={rename}>
       <input bind:value={name} maxlength="100" aria-label="Group name" autocomplete="off" />
@@ -82,11 +104,13 @@
   <ul>
     {#each conversation.members as member (member.id)}
       <li>
-        <Avatar id={member.id} name={member.displayName} size={32} online={presence.isOnline(member.id)} />
-        <span class="names">
-          <span class="display">{member.displayName}{member.id === session.user?.id ? " (you)" : ""}</span>
-          <span class="username">@{member.username}</span>
-        </span>
+        <button class="member" onclick={(e) => profileCard.open(member.id, e)}>
+          <Avatar id={member.id} name={member.displayName} size={32} status={presence.status(member.id)} />
+          <span class="names">
+            <span class="display">{member.displayName}{member.id === session.user?.id ? " (you)" : ""}</span>
+            <span class="username">@{member.username}</span>
+          </span>
+        </button>
         {#if member.id === conversation.ownerId}
           <span class="owner">Owner</span>
         {:else if isOwner}
@@ -132,9 +156,29 @@
   }}
 />
 
+<CropDialog
+  bind:open={cropping}
+  file={picture}
+  group
+  onsave={async (crop) => {
+    if (picture) await chat.setGroupAvatar(conversation.id, picture, crop);
+  }}
+/>
+
 <ConfirmDialog bind:open={confirmingLeave} title="Leave group?" text={leaveText} action="Leave" onconfirm={leave} />
 
 <style>
+  .picture {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    margin-bottom: var(--space-16);
+  }
+
+  .picture :global(.frame) {
+    margin-right: var(--space-8);
+  }
+
   form {
     display: flex;
     gap: var(--space-8);
@@ -164,6 +208,24 @@
     align-items: center;
     gap: var(--space-8);
     height: 48px;
+  }
+
+  .member {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    padding: 0 var(--space-8);
+    margin-left: calc(-1 * var(--space-8));
+    border: none;
+    background: none;
+    text-align: left;
+  }
+
+  .member:hover {
+    background: var(--hover);
   }
 
   .names {

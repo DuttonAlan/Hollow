@@ -53,6 +53,9 @@ export async function requestBlob(serverUrl: string, path: string, token: string
 
 export interface UploadOptions {
   token?: string;
+  method?: "POST" | "PUT";
+  /** More form fields to send with the file. */
+  fields?: Record<string, string>;
   /** Called with the share sent so far, from 0 to 1. */
   onprogress?: (progress: number) => void;
   signal?: AbortSignal;
@@ -63,9 +66,10 @@ export function upload<T>(serverUrl: string, path: string, file: File, options: 
   return new Promise((resolve, reject) => {
     const form = new FormData();
     form.append("file", file, file.name);
+    for (const [name, value] of Object.entries(options.fields ?? {})) form.append(name, value);
 
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", serverUrl + path);
+    xhr.open(options.method ?? "POST", serverUrl + path);
     if (options.token) xhr.setRequestHeader("Authorization", `Bearer ${options.token}`);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) options.onprogress?.(e.loaded / e.total);

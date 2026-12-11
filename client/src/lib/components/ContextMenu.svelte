@@ -1,16 +1,23 @@
 <script lang="ts" module>
+  import type { Availability } from "#lib/types.ts";
   import type { IconName } from "./Icon.svelte";
 
   export interface MenuItem {
     label: string;
-    icon: IconName;
+    /** Shows an icon, or the dot of a status. */
+    icon: IconName | { status: Availability };
     action: () => void;
+    /** Makes it one of a set of choices, and this one the current one if true. */
+    checked?: boolean;
+    /** Puts a line above it. */
+    separated?: boolean;
   }
 </script>
 
 <script lang="ts">
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
+  import StatusDot from "./StatusDot.svelte";
 
   // A menu at a point in the window. Closes on a choice, Escape, a click elsewhere, scrolling or resizing.
   let { x, y, items, onclose }: { x: number; y: number; items: MenuItem[]; onclose: () => void } = $props();
@@ -64,15 +71,22 @@
 
 <div bind:this={menu} class="menu" role="menu" tabindex="-1" style:left="{left}px" style:top="{top}px" {onkeydown}>
   {#each items as item (item.label)}
+    {#if item.separated}<hr />{/if}
     <button
-      role="menuitem"
+      role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+      aria-checked={item.checked}
       onclick={() => {
         item.action();
         onclose();
       }}
     >
-      <Icon name={item.icon} />
-      {item.label}
+      {#if typeof item.icon === "string"}
+        <Icon name={item.icon} />
+      {:else}
+        <span class="dot"><StatusDot status={item.icon.status} size={12} label={false} /></span>
+      {/if}
+      <span class="label">{item.label}</span>
+      {#if item.checked}<Icon name="check" size={16} />{/if}
     </button>
   {/each}
 </div>
@@ -98,6 +112,25 @@
     border: none;
     background: none;
     font-weight: 400;
+  }
+
+  .dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+  }
+
+  .label {
+    flex: 1;
+    text-align: left;
+  }
+
+  hr {
+    width: 100%;
+    margin: var(--space-4) 0;
+    border: none;
+    border-top: 1px solid var(--line);
   }
 
   button:hover,

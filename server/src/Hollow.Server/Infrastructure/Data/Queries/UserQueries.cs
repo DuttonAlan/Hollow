@@ -1,4 +1,5 @@
 using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Hollow.Server.Infrastructure.Data.Queries;
@@ -12,7 +13,7 @@ public static class UserQueries
         db.Users.AsNoTracking()
             .OrderBy(u => u.DisplayName)
             .ThenBy(u => u.Username)
-            .Select(u => new UserDto(u.Id, u.Username, u.DisplayName))
+            .Select(UserDto.Projection)
             .ToListAsync(ct);
 
     /// <summary>
@@ -24,4 +25,16 @@ public static class UserQueries
             .OrderBy(p => p.CreatedAt)
             .Select(p => p.PinnedUserId)
             .ToListAsync(ct);
+
+    /// <summary>
+    /// Loads the user and locks their row until the transaction ends, so changes to their picture happen one
+    /// after another.
+    /// </summary>
+    public static async Task<User?> LockUserAsync(this HollowDbContext db, Guid userId, CancellationToken ct)
+    {
+        var rows = await db.Users
+            .FromSql($"SELECT * FROM users WHERE id = {userId} FOR UPDATE")
+            .ToListAsync(ct);
+        return rows.SingleOrDefault();
+    }
 }

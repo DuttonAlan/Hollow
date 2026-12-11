@@ -9,10 +9,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Hollow.Server.Services;
 
 /// <summary>
-/// Creating groups and managing their name and members. Direct conversations have no owner and fixed members,
+/// Creating groups and managing their name, picture and members. Direct conversations have no owner and fixed members,
 /// so every change to one is forbidden.
 /// </summary>
-public sealed class GroupService(HollowDbContext db, ConnectionRegistry gateway, AttachmentCleaner cleaner, CallService calls)
+public sealed class GroupService(
+    HollowDbContext db, ConnectionRegistry gateway, AttachmentCleaner cleaner, CallService calls, AvatarService avatars)
 {
     public const int MaxNameLength = 100;
     public const int MaxMembers = 100;
@@ -87,6 +88,72 @@ public sealed class GroupService(HollowDbContext db, ConnectionRegistry gateway,
     }
 
     /// <summary>
+    /// Replaces the group's picture with one made from the upload. Owner only.
+    /// </summary>
+    public async Task<ConversationDto> SetAvatarAsync(Guid id, Guid userId, Stream upload, AvatarCrop crop, CancellationToken ct)
+    {
+        // Checked before the work of making the picture, and again when it is saved.
+        if (!await db.IsMemberAsync(id, userId, ct))
+        {
+            throw new NotFoundException();
+        }
+
+        if (!await db.Conversations.AnyAsync(c => c.Id == id && c.OwnerId == userId, ct))
+        {
+            throw OwnerOnly();
+        }
+
+        var avatarId = await avatars.StoreAsync(upload, crop, ct);
+        try
+        {
+            return await ReplaceAvatarAsync(id, userId, avatarId, ct);
+        }
+        catch
+        {
+            await avatars.DeleteAsync(avatarId);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Owner only.
+    /// </summary>
+    public Task<ConversationDto> RemoveAvatarAsync(Guid id, Guid userId, CancellationToken ct) =>
+        ReplaceAvatarAsync(id, userId, null, ct);
+
+    private async Task<ConversationDto> ReplaceAvatarAsync(Guid id, Guid userId, Guid? avatarId, CancellationToken ct)
+    {
+        if (!await db.IsMemberAsync(id, userId, ct))
+        {
+            throw new NotFoundException();
+        }
+
+        Guid? previous;
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            var conversation = await db.LockConversationAsync(id, ct);
+            if (conversation?.OwnerId != userId)
+            {
+                throw OwnerOnly();
+            }
+
+            previous = conversation.AvatarId;
+            conversation.AvatarId = avatarId;
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        await avatars.DeleteAsync(previous);
+        if (previous != avatarId)
+        {
+            await gateway.SendConversationAsync(
+                db, GatewayEvents.ConversationUpdated, id, await db.MemberIdsAsync(id, CancellationToken.None));
+        }
+
+        return await db.FindForUserAsync(id, userId, ct) ?? throw new NotFoundException();
+    }
+
+    /// <summary>
     /// Adds users to the group; ones who are members already are ignored. New members see the whole history,
     /// and all of it counts as read.
     /// </summary>
@@ -141,14 +208,15 @@ public sealed class GroupService(HollowDbContext db, ConnectionRegistry gateway,
 
     /// <summary>
     /// Removes a member (owner only) or, with the caller's own ID, leaves the group. If the owner leaves, the
-    /// longest-standing member becomes the owner. If nobody is left, the group, its messages and their files
-    /// are deleted.
+    /// longest-standing member becomes the owner. If nobody is left, the group, its messages, its picture and the
+    /// files are deleted.
     /// </summary>
     public async Task RemoveMemberAsync(Guid id, Guid memberId, Guid userId, CancellationToken ct)
     {
         List<Guid> remaining;
         bool ownerChanged;
         List<Guid> orphanedAttachments = [];
+        Guid? orphanedAvatar = null;
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             var conversation = await db.LockConversationAsync(id, ct);
@@ -193,6 +261,7 @@ public sealed class GroupService(HollowDbContext db, ConnectionRegistry gateway,
                     .Where(a => a.Message!.ConversationId == id)
                     .Select(a => a.Id)
                     .ToListAsync(ct);
+                orphanedAvatar = conversation.AvatarId;
                 db.Conversations.Remove(conversation);
             }
 
@@ -211,6 +280,7 @@ public sealed class GroupService(HollowDbContext db, ConnectionRegistry gateway,
 
         await calls.RemoveFormerMemberAsync(id, memberId);
         await cleaner.DeleteAsync(orphanedAttachments);
+        await avatars.DeleteAsync(orphanedAvatar);
     }
 
     private static string? NameError(string name) =>

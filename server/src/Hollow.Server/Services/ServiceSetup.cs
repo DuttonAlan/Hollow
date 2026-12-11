@@ -10,6 +10,7 @@ public static class ServiceSetup
         services.AddScoped<TokenService>();
         services.AddScoped<InviteService>();
         services.AddScoped<UserService>();
+        services.AddScoped<AvatarService>();
         services.AddScoped<ConversationService>();
         services.AddScoped<GroupService>();
         services.AddScoped<MessageService>();
@@ -20,6 +21,7 @@ public static class ServiceSetup
         services.AddHostedService<BootstrapInvite>();
         services.AddHostedService<UnsentAttachmentsJob>();
         services.AddHostedService<CallSyncJob>();
+        services.AddHostedService<StatusExpiryJob>();
         return services;
     }
 }

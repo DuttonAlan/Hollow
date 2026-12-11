@@ -5,7 +5,9 @@
   import { chat } from "#lib/chat.svelte.ts";
   import { people } from "#lib/people.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
+  import { profileCard } from "#lib/profileCard.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
+  import { activeStatus, statusText } from "#lib/status.ts";
   import type { User } from "#lib/types.ts";
   import { voice } from "#lib/voice.svelte.ts";
   import Avatar from "./Avatar.svelte";
@@ -39,8 +41,7 @@
     busy = user.id;
     error = null;
     try {
-      const existing = chat.conversations.find((c) => c.kind === "direct" && chat.partner(c)?.id === user.id);
-      const id = existing?.id ?? (await chat.openDirect(user.id));
+      const id = await chat.openDirect(user.id);
       if (call) void voice.join(id);
       await goto(`/c/${id}`);
     } catch (e) {
@@ -79,19 +80,24 @@
         {@const online = presence.isOnline(user.id)}
         {@const call = calls.of(user.id)}
         {@const where = call ? chat.get(call.conversationId) : undefined}
+        {@const custom = activeStatus(user.customStatus)}
         <li>
-          <Avatar id={user.id} name={user.displayName} {online} />
-          <span class="who">
-            <span class="name" class:offline={!online}>{user.displayName}</span>
-            <span class="line">
-              {#if where}
-                <Icon name="speaker" size={16} />
-                In a call · {chat.title(where)}
-              {:else}
-                @{user.username}
-              {/if}
+          <button class="person" onclick={(e) => profileCard.open(user.id, e)}>
+            <Avatar id={user.id} name={user.displayName} status={presence.status(user.id)} />
+            <span class="who">
+              <span class="name" class:offline={!online}>{user.displayName}</span>
+              <span class="line">
+                {#if where}
+                  <Icon name="speaker" size={16} />
+                  In a call · {chat.title(where)}
+                {:else if custom}
+                  {statusText(custom)}
+                {:else}
+                  @{user.username}
+                {/if}
+              </span>
             </span>
-          </span>
+          </button>
           <button
             class="icon"
             class:pinned
@@ -209,6 +215,23 @@
 
   li + li {
     border-top: 1px solid var(--line);
+  }
+
+  .person {
+    display: flex;
+    align-items: center;
+    gap: var(--space-16);
+    flex: 1;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    text-align: left;
+  }
+
+  .person:hover .name {
+    text-decoration: underline;
   }
 
   .who {

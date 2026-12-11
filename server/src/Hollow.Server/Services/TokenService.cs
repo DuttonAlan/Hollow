@@ -91,6 +91,17 @@ public sealed class TokenService(HollowDbContext db, IOptions<AuthOptions> optio
         }
     }
 
+    /// <summary>
+    /// Ends all of the user's sessions. Access tokens they were given keep working until they expire.
+    /// </summary>
+    public async Task RevokeAllAsync(Guid userId, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await db.RefreshTokens
+            .Where(t => t.UserId == userId && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), ct);
+    }
+
     private async Task<AuthResponse> IssueAsync(User user, Guid familyId, Guid? previousId, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;

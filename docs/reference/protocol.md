@@ -14,7 +14,7 @@ Accounts are invite-only. Register, login and refresh all return the same pair o
   "accessTokenExpiresAt": "2026-12-10T18:15:00+00:00",
   "refreshToken": "q3V…",
   "refreshTokenExpiresAt": "2027-01-09T18:00:00+00:00",
-  "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": false }
+  "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "avatarId": null, "availability": "online", "customStatus": null, "isAdmin": false }
 }
 ```
 
@@ -40,6 +40,7 @@ Errors use [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457). V
 | `POST /auth/login` | `{ username, password }` | 200 tokens · 401 |
 | `POST /auth/refresh` | `{ refreshToken }` | 200 tokens · 401 invalid, expired or already used |
 | `POST /auth/logout` | `{ refreshToken }` | 204, ends that session |
+| `POST /auth/password` | `{ currentPassword, newPassword }` | 200 tokens · 400 wrong current password or invalid new one. Needs an access token |
 | `GET /users/me` | | 200 current user |
 | `GET /users?search=&limit=` | | 200 users whose username contains `search`, prefix matches first, without the caller. `limit` 1–50, default 20 |
 | `PUT /users/{id}/pin` | | 204 · 400 own ID · 404 unknown user |
@@ -48,7 +49,37 @@ Errors use [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457). V
 - Usernames are 3–32 characters from `a–z 0–9 . _ -`, compared and stored lower-case. Display names are 1–64 characters; passwords at least 8.
 - Invite codes look like `K7QF-M2XA-9PRT` and are accepted in any case, with or without dashes.
 - `/auth/*` is rate-limited per client IP (`Auth:RateLimitPerMinute`, 429 when exceeded).
+- **Changing the password** ends all of the user's sessions, on every device, and returns tokens for a new one. Access tokens already given out keep working until they expire, and so do open gateway connections.
 - **Pins**: each user can pin other users, which only they see. Pinning someone who is pinned already, or unpinning someone who isn't, changes nothing. The list is in [`ready`](#ready), and changes reach the user's other devices as [`pin.updated`](#pinupdated).
+
+### Profiles and statuses
+
+A user, as everyone sees them. The current user (`GET /users/me`, `user` in tokens and in [`ready`](#ready)) also has `isAdmin`.
+
+```json
+{
+  "id": "0193…",
+  "username": "alice",
+  "displayName": "Alice",
+  "avatarId": "0193…",
+  "availability": "away",
+  "customStatus": { "emoji": "🎮", "text": "Playing until 10", "expiresAt": "2026-12-10T22:00:00+00:00" }
+}
+```
+
+| Request | Body | Response |
+|---|---|---|
+| `PATCH /users/me` | `{ displayName }` | 200 current user · 400 invalid name |
+| `PUT /users/me/status` | `{ availability, emoji, text, expiresAt }` | 200 current user · 400 invalid field |
+| `PUT /users/me/avatar` | `multipart/form-data` with one `file`, and `cropX`, `cropY`, `cropSize` | 200 current user · 400 not an image or invalid square · 413 too large |
+| `DELETE /users/me/avatar` | | 200 current user |
+| `GET /avatars/{id}` | | 200 a WebP image · 404 |
+
+- Every change reaches everyone, the user's own devices too, as [`user.updated`](#userupdated).
+- **Availability** is `online`, `away` or `doNotDisturb` (default `online`). It is the user's choice and says nothing about whether they are connected, which is [presence](#presenceupdated); clients only show it while the user is online. Clients of a user in `doNotDisturb` show no notifications and don't ring.
+- **Custom status**: `emoji` is one emoji (a sequence such as a flag or a family counts as one), `text` is trimmed and up to 128 characters. Either may be empty, and leaving out both clears the status. `expiresAt` (optional) must be in the future; at that time the server clears the status and sends `user.updated`, within 30 seconds. Until then, an expired status is already left out of answers, where `customStatus` is null.
+- **Pictures**: `avatarId` is null without one. The server cuts the square `cropX`, `cropY`, `cropSize` out of the uploaded JPEG, PNG, GIF or WebP image, in pixels of the image with its orientation applied, and stores it as WebP, at most 256 pixels wide, without the image's metadata. A square reaching past the image is moved and shrunk to fit; without the three fields, the largest square in the middle is used. The size limit is that of [attachments](#attachments).
+- A new picture gets a new ID, and the old one is deleted, so a picture never changes: `GET /avatars/{id}` is served with `Cache-Control: private, max-age=31536000, immutable`. Any signed-in user may fetch a picture, of a user or of a [group](#groups).
 
 ### Invites (admins only, 403 otherwise)
 
@@ -68,7 +99,8 @@ A conversation:
   "kind": "group",
   "name": "Weekend",
   "ownerId": "0193…",
-  "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice" }],
+  "avatarId": null,
+  "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice", … }],
   "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "createdAt": "…", "editedAt": null, "nonce": null },
   "lastActivityAt": "2026-12-10T18:00:00+00:00",
   "unreadCount": 2,
@@ -78,7 +110,8 @@ A conversation:
 ```
 
 - `kind` is `direct` or `group`. Direct conversations have no `name` and no `ownerId`; clients show the other member.
-- `members` are sorted by when they joined.
+- `members` are [users](#profiles-and-statuses), sorted by when they joined.
+- `avatarId` is the group's [picture](#profiles-and-statuses), or null. It is always null for direct conversations, which clients show with the other member's picture.
 - `lastActivityAt` is the time of the latest message, or of creation if there is none.
 - `unreadCount` is the number of messages from others after the caller's read position, so it differs per member.
 - `isMuted` is whether the caller turned notifications off for it. It also differs per member. The server sends the same events either way, and clients don't notify or ring.
@@ -139,10 +172,13 @@ A file is uploaded first, and then sent by passing its ID in `attachmentIds` of 
 | `PATCH /conversations/{id}` | `{ name }` | 200 the conversation · 400 invalid name · 403 not the owner |
 | `POST /conversations/{id}/members` | `{ memberIds }` | 200 the conversation · 400 unknown users or too many · 403 not the owner |
 | `DELETE /conversations/{id}/members/{userId}` | | 204 · 403 not the owner · 404 not a member |
+| `PUT /conversations/{id}/avatar` | as `PUT /users/me/avatar` | 200 the conversation · 400 not an image · 403 not the owner · 413 too large |
+| `DELETE /conversations/{id}/avatar` | | 200 the conversation · 403 not the owner |
 
 - Names are trimmed and must be 1–100 characters. A group has at most 100 members and is created with at least one besides the caller. The caller's own ID and duplicates in `memberIds` are ignored, as are users who are members already.
 - Added members can read the whole history. All of it starts as read.
-- **Leaving**: any member can delete themselves from the members. If the owner leaves, the longest-standing member becomes the owner. When the last member leaves, the group, its messages and their files are deleted.
+- **Leaving**: any member can delete themselves from the members. If the owner leaves, the longest-standing member becomes the owner. When the last member leaves, the group, its messages, their files and its picture are deleted.
+- **Pictures** are made as for [profiles](#profiles-and-statuses). Members hear about a new one as `conversation.updated`.
 - Direct conversations answer 403 to all of these: they can't be renamed or left, and their members are fixed.
 
 ### Calls
@@ -214,7 +250,7 @@ Sent once, right after the connection opens.
 Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated), everyone on the server, the users they [pinned](#accounts) and the largest file the server accepts. After a reconnect, clients replace their conversation list, calls, online users, users and pins with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
 
 ```json
-{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "users": [{ "id": "0193…", "username": "bob", "displayName": "Bob" }], "pinnedUserIds": ["0193…"], "maxAttachmentBytes": 26214400 } }
+{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", …, "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "users": [{ "id": "0193…", "username": "bob", "displayName": "Bob", … }], "pinnedUserIds": ["0193…"], "maxAttachmentBytes": 26214400 } }
 ```
 
 `onlineUserIds` and `users` cover all users of the server, including the signed-in one. `users` are sorted by display name, `pinnedUserIds` by when they were pinned. Other events can arrive between `hello` and `ready`. A `presence.updated` among them is newer than this list.
@@ -239,7 +275,7 @@ New messages don't cause this event: clients update `lastMessage`, `lastActivity
 Someone was added to a group. Sent to the members who were there before, once per added user; the added user gets `conversation.created`.
 
 ```json
-{ "type": "member.added", "data": { "conversationId": "0193…", "member": { "id": "0193…", "username": "carol", "displayName": "Carol" } } }
+{ "type": "member.added", "data": { "conversationId": "0193…", "member": { "id": "0193…", "username": "carol", "displayName": "Carol", … } } }
 ```
 
 #### `member.removed`
@@ -309,7 +345,15 @@ A user is online while at least one of their devices is connected, and for anoth
 Someone registered. `data` is the new user. Sent to every connection on the server.
 
 ```json
-{ "type": "user.created", "data": { "id": "0193…", "username": "dave", "displayName": "Dave" } }
+{ "type": "user.created", "data": { "id": "0193…", "username": "dave", "displayName": "Dave", … } }
+```
+
+#### `user.updated`
+
+Someone changed their display name, picture or status, or their custom status expired. `data` is the [user](#profiles-and-statuses) as they are now. Sent to every connection on the server, including the user's own.
+
+```json
+{ "type": "user.updated", "data": { "id": "0193…", "username": "dave", "displayName": "Dave", "availability": "doNotDisturb", … } }
 ```
 
 #### `pin.updated`

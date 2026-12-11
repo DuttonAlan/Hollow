@@ -63,6 +63,7 @@ class Chat {
     gateway.on<Message>("message.created", (m) => this.#receive(m));
     gateway.on<Message>("message.updated", (m) => this.#onMessageUpdated(m));
     gateway.on<MessageDeletedData>("message.deleted", (data) => this.#onMessageDeleted(data));
+    gateway.on<User>("user.updated", (user) => this.#onUserUpdated(user));
   }
 
   get(id: string): Conversation | undefined {
@@ -96,8 +97,15 @@ class Chat {
     this.#sort();
   }
 
+  /** The direct conversation with a user, if there is one already. */
+  directWith(userId: string): Conversation | undefined {
+    return this.conversations.find((c) => c.kind === "direct" && this.partner(c)?.id === userId);
+  }
+
   /** Opens (or creates) the direct conversation with a user and returns its ID. */
   async openDirect(userId: string): Promise<string> {
+    const existing = this.directWith(userId);
+    if (existing) return existing.id;
     const conversation = await session.api<Conversation>("/conversations/direct", { method: "POST", body: { userId } });
     this.upsert(conversation);
     return conversation.id;
@@ -116,6 +124,22 @@ class Chat {
   async rename(conversationId: string, name: string) {
     this.#onConversationUpdated(
       await session.api<Conversation>(`/conversations/${conversationId}`, { method: "PATCH", body: { name } }),
+    );
+  }
+
+  /** Owner only. The square is in the picture's pixels. */
+  async setGroupAvatar(conversationId: string, file: File, crop: { x: number; y: number; size: number }) {
+    this.#onConversationUpdated(
+      await session.upload<Conversation>(`/conversations/${conversationId}/avatar`, file, {
+        method: "PUT",
+        fields: { cropX: `${crop.x}`, cropY: `${crop.y}`, cropSize: `${crop.size}` },
+      }),
+    );
+  }
+
+  async removeGroupAvatar(conversationId: string) {
+    this.#onConversationUpdated(
+      await session.api<Conversation>(`/conversations/${conversationId}/avatar`, { method: "DELETE" }),
     );
   }
 
@@ -373,6 +397,15 @@ class Chat {
     }
     const conversation = this.get(conversationId);
     if (conversation) conversation.members = conversation.members.filter((m) => m.id !== userId);
+  }
+
+  /** Names and pictures show in conversations, so their copies of the user change too. */
+  #onUserUpdated(user: User) {
+    if (this.users[user.id]) this.users[user.id] = user;
+    for (const conversation of this.conversations) {
+      const i = conversation.members.findIndex((m) => m.id === user.id);
+      if (i >= 0) conversation.members[i] = user;
+    }
   }
 
   #onMessageUpdated({ id, conversationId, content, editedAt }: Message) {

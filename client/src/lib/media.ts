@@ -17,12 +17,37 @@ export function loadThumbnail(id: string): Blob | Promise<Blob> {
   });
 }
 
+/** Profile and group pictures by ID: the blob once it's here. A picture never changes, so it's fetched once. */
+const avatars = new Map<string, Blob | Promise<Blob>>();
+const MAX_AVATARS = 500;
+
+/** Returns the blob itself if it's in memory, so it can be shown without waiting. */
+export function loadAvatar(id: string): Blob | Promise<Blob> {
+  const known = avatars.get(id);
+  if (known) return known;
+  const loading = session.blob(`/avatars/${id}`).then(
+    (blob) => {
+      if (avatars.get(id) === loading) avatars.set(id, blob);
+      return blob;
+    },
+    (e: unknown) => {
+      // Tried again the next time it's shown.
+      avatars.delete(id);
+      throw e;
+    },
+  );
+  avatars.set(id, loading);
+  if (avatars.size > MAX_AVATARS) avatars.delete(avatars.keys().next().value!);
+  return loading;
+}
+
 export function loadOriginal(id: string): Promise<Blob> {
   return session.blob(`/attachments/${id}`);
 }
 
-export function clearThumbnails() {
+export function clearImages() {
   thumbnails.clear();
+  avatars.clear();
 }
 
 /** Passes on a URL for the blob once it's there. Returns a function that frees it, for use in an `$effect`. */

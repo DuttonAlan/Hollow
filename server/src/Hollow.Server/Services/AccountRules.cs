@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Hollow.Server.Services;
 
 /// <summary>
-/// Validation for usernames, display names and passwords. Errors are keyed by request field.
+/// Validation for usernames, display names, passwords and statuses. Errors are keyed by request field.
 /// </summary>
 public static partial class AccountRules
 {
@@ -12,6 +12,12 @@ public static partial class AccountRules
     public const int DisplayNameMaxLength = 64;
     public const int PasswordMinLength = 8;
     public const int PasswordMaxLength = 256;
+    public const int StatusTextMaxLength = 128;
+
+    /// <summary>
+    /// Room for the longest emoji sequences, such as flags and families.
+    /// </summary>
+    public const int StatusEmojiMaxLength = 32;
 
     /// <summary>
     /// Usernames are stored and compared lower-case.
@@ -27,18 +33,26 @@ public static partial class AccountRules
             errors["username"] = [$"Use {UsernameMinLength}–{UsernameMaxLength} letters, digits, '.', '_' or '-'."];
         }
 
-        if (displayName.Length is 0 or > DisplayNameMaxLength)
+        if (DisplayNameError(displayName) is { } displayNameError)
         {
-            errors["displayName"] = [$"Use 1–{DisplayNameMaxLength} characters."];
+            errors["displayName"] = [displayNameError];
         }
 
-        if (password is null || password.Length is < PasswordMinLength or > PasswordMaxLength)
+        if (PasswordError(password) is { } passwordError)
         {
-            errors["password"] = [$"Use at least {PasswordMinLength} characters."];
+            errors["password"] = [passwordError];
         }
 
         return errors;
     }
+
+    public static string? DisplayNameError(string displayName) =>
+        displayName.Length is 0 or > DisplayNameMaxLength ? $"Use 1–{DisplayNameMaxLength} characters." : null;
+
+    public static string? PasswordError(string? password) =>
+        password is null || password.Length is < PasswordMinLength or > PasswordMaxLength
+            ? $"Use at least {PasswordMinLength} characters."
+            : null;
 
     [GeneratedRegex("^[a-z0-9._-]+$")]
     private static partial Regex UsernamePattern();

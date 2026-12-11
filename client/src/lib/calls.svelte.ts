@@ -46,8 +46,9 @@ class Calls {
     return Object.values(this.#running).find((call) => call.participantIds.includes(userId));
   }
 
-  /** Calls that others started and that the user hasn't answered yet. */
+  /** Calls that others started and that the user hasn't answered yet. None ring while the user is in Do not disturb. */
   get ringing(): Call[] {
+    if (session.user?.availability === "doNotDisturb") return [];
     return this.#ringing.map((r) => r.call);
   }
 
@@ -68,7 +69,7 @@ class Calls {
   /** Calls found here may have been running for a while, so they don't start to ring. */
   #onReady({ calls }: ReadyData) {
     this.#running = Object.fromEntries(calls.map((call) => [call.conversationId, call]));
-    for (const { conversationId, id } of this.ringing) {
+    for (const { call: { conversationId, id } } of this.#ringing) {
       const call = this.#running[conversationId];
       if (call?.id !== id || this.#isIn(call)) this.stopRinging(conversationId);
     }
@@ -77,7 +78,10 @@ class Calls {
   #onStarted(call: Call) {
     this.#running[call.conversationId] = call;
     this.stopRinging(call.conversationId);
-    if (call.startedBy === session.user?.id || this.#isIn(call) || chat.get(call.conversationId)?.isMuted) return;
+    const doNotDisturb = session.user?.availability === "doNotDisturb";
+    if (call.startedBy === session.user?.id || this.#isIn(call) || chat.get(call.conversationId)?.isMuted || doNotDisturb) {
+      return;
+    }
     const timeout = setTimeout(() => this.stopRinging(call.conversationId), RING_TIMEOUT_MS);
     this.#ringing = [...this.#ringing, { call, timeout }];
   }

@@ -1,6 +1,6 @@
 # Connection, presence and notifications
 
-Each client keeps one WebSocket open to the server, the gateway. New messages, presence and notifications all depend on it.
+Each client keeps one WebSocket open to the server, the gateway. New messages, presence, statuses and notifications all depend on it.
 
 ## Noticing a lost connection
 
@@ -22,11 +22,21 @@ Presence is visible to everyone on the server, not only to people who share a co
 
 Presence is only kept in memory: after a restart, the server learns it from the clients that reconnect.
 
+## Online, away and do not disturb
+
+Whether someone is connected and whether they want to be reached are two different things, so Hollow keeps them apart. Presence is measured; availability is chosen. A user picks Online, Away or Do not disturb from their own picture at the bottom of the sidebar or in **Settings → Profile**, and it stays until they change it. Hollow doesn't switch to Away by itself when the computer is idle.
+
+Others only see the availability while the user is online: someone who is offline shows no dot at all, whatever they picked. Each one has its own shape as well as its color, so it doesn't depend on telling colors apart: a full dot for Online, a crescent in the warning color for Away, and a dot with a bar for Do not disturb.
+
+The availability and the custom status belong to the user, not to a device, so the server stores them and tells everyone, the user's other devices included. A custom status can clear itself after a chosen time. The client turns "Today" into the coming midnight in its own time zone before sending it, as the server doesn't know the user's time zone.
+
 ## When notifications appear
 
 The client shows them, not the server, so they need Hollow to be running. They appear while its window isn't focused, for messages from others and for calls that ring. After a lost connection, each conversation with missed messages gets one notification with the latest message.
 
 **Settings → Notifications** turns them off, turns their sound off, or hides the message text, so they only say who wrote. These choices belong to the device and are stored with the other settings in the webview. The notification sound is the system's: "Ping" on macOS and the default sound on Windows.
+
+**Do not disturb** silences everything on all of the user's devices: no notifications, and calls don't ring, not even in the app. Messages still arrive and count as unread, and running calls still show, so nothing is missed by looking.
 
 Muting belongs to the user and not to the device, so the server stores it. A muted conversation doesn't notify or ring, but keeps its unread count and shows running calls.
 

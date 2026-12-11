@@ -2,7 +2,7 @@
 
 # Hollow
 
-A small, self-hosted chat and voice app for a group of friends: invite-only accounts, 1:1 and group chats, screenshots and files, voice calls and screen sharing. One server you run yourself, a desktop client for macOS and Windows.
+A small, self-hosted chat and voice app for a group of friends: invite-only accounts with profile pictures and statuses, 1:1 and group chats, screenshots and files, voice calls and screen sharing. One server you run yourself, a desktop client for macOS and Windows.
 
 ## Stack
 
