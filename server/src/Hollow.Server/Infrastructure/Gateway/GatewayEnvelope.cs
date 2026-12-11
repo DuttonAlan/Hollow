@@ -38,8 +38,11 @@ public static class GatewayEvents
     public const string CallStarted = "call.started";
     public const string CallParticipantJoined = "call.participant_joined";
     public const string CallParticipantLeft = "call.participant_left";
+    public const string CallUpdated = "call.updated";
     public const string CallEnded = "call.ended";
     public const string PresenceUpdated = "presence.updated";
+    public const string UserCreated = "user.created";
+    public const string PinUpdated = "pin.updated";
     public const string Pong = "pong";
     public const string Error = "error";
 
@@ -54,6 +57,8 @@ public sealed record ReadyData(
     IReadOnlyList<ConversationDto> Conversations,
     IReadOnlyList<CallDto> Calls,
     IReadOnlyList<Guid> OnlineUserIds,
+    IReadOnlyList<UserDto> Users,
+    IReadOnlyList<Guid> PinnedUserIds,
     long MaxAttachmentBytes);
 
 public sealed record MemberAddedData(Guid ConversationId, UserDto Member);
@@ -67,5 +72,7 @@ public sealed record CallParticipantData(Guid UserId, CallDto Call);
 public sealed record CallEndedData(Guid Id, Guid ConversationId);
 
 public sealed record PresenceData(Guid UserId, bool IsOnline);
+
+public sealed record PinData(Guid UserId, bool IsPinned);
 
 public sealed record ErrorData(string Code, string Message);

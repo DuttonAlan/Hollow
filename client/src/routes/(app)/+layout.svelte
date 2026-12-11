@@ -6,6 +6,7 @@
   import { clearThumbnails } from "#lib/media.ts";
   import { uploads } from "#lib/uploads.svelte.ts";
   import { notifications } from "#lib/notifications.ts";
+  import { people } from "#lib/people.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
@@ -24,6 +25,7 @@
       calls.reset();
       chat.reset();
       presence.reset();
+      people.reset();
       notifications.reset();
       uploads.reset();
       clearThumbnails();

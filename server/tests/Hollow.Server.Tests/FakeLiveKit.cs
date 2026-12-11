@@ -20,6 +20,11 @@ public sealed class FakeLiveKit : HttpMessageHandler
 
     public ConcurrentDictionary<string, List<(Guid UserId, string Sid)>> Rooms { get; } = new();
 
+    /// <summary>
+    /// The screen each participant shares: track SID by participant SID.
+    /// </summary>
+    public ConcurrentDictionary<string, string> Screens { get; } = new();
+
     public ConcurrentQueue<(string Room, string Identity)> Removed { get; } = new();
 
     /// <summary>
@@ -41,6 +46,18 @@ public sealed class FakeLiveKit : HttpMessageHandler
         {"event":"{{{type}}}","id":"EV_1","createdAt":"1765432100",
          "room":{"sid":"RM_1","name":"{{{conversationId}}}","creationTime":"1765432100"},
          "participant":{"sid":"{{{sid}}}","identity":"{{{userId}}}","state":"ACTIVE","joinedAt":"1765432100"}}
+        """;
+
+    /// <summary>
+    /// A <c>track_published</c> or <c>track_unpublished</c> webhook. <paramref name="source"/> is LiveKit's name for it.
+    /// </summary>
+    public static string Track(
+        string type, Guid conversationId, Guid userId, string sid, string trackSid, string source = "SCREEN_SHARE") =>
+        $$$"""
+        {"event":"{{{type}}}","id":"EV_1","createdAt":"1765432100",
+         "room":{"sid":"RM_1","name":"{{{conversationId}}}","creationTime":"1765432100"},
+         "participant":{"sid":"{{{sid}}}","identity":"{{{userId}}}","state":"ACTIVE","joinedAt":"1765432100"},
+         "track":{"sid":"{{{trackSid}}}","type":"{{{(source == "SCREEN_SHARE" ? "VIDEO" : "AUDIO")}}}","source":"{{{source}}}"}}
         """;
 
     public static string SignWebhook(string body, string secret = ApiSecret, int expiresInSeconds = 300)
@@ -87,6 +104,9 @@ public sealed class FakeLiveKit : HttpMessageHandler
                         identity = $"{p.UserId}",
                         state = "ACTIVE",
                         joined_at = $"{1765432100 + i}",
+                        tracks = Screens.TryGetValue(p.Sid, out var track)
+                            ? new[] { new { sid = track, type = "VIDEO", source = "SCREEN_SHARE" } }
+                            : [],
                     }),
                 });
 

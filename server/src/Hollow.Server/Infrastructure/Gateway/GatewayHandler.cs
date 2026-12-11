@@ -76,6 +76,8 @@ public sealed partial class GatewayHandler(
             conversations,
             [.. conversations.Select(c => calls.Find(c.Id)).OfType<CallDto>()],
             presence.OnlineUserIds,
+            await db.ListUsersAsync(ct),
+            await db.PinnedUserIdsAsync(userId, ct),
             attachmentOptions.Value.MaxFileBytes);
     }
 

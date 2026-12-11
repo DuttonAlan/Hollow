@@ -247,6 +247,75 @@ public sealed class CallTests(HollowFactory factory) : IClassFixture<HollowFacto
         Assert.NotNull(Calls.Find(conversation.Id));
     }
 
+    [Fact]
+    public async Task Members_hear_who_shares_a_screen()
+    {
+        using var alice = await factory.CreateUserAsync();
+        using var bob = await factory.CreateUserAsync();
+        var conversation = await alice.CreateGroupAsync("Group", bob);
+        await JoinAsync(conversation.Id, alice, "PA_a");
+        await JoinAsync(conversation.Id, bob, "PA_b");
+        using var socket = await factory.ConnectReadyAsync(bob);
+
+        await ShareAsync(LiveKitWebhook.TrackPublished, conversation.Id, alice, "PA_a", "TR_1");
+        Assert.Equal([alice.Id], (await socket.ExpectAsync<CallDto>(GatewayEvents.CallUpdated)).ScreenSharerIds);
+
+        // A repeated webhook, the screen's audio, and a connection that isn't in the call change nothing.
+        await ShareAsync(LiveKitWebhook.TrackPublished, conversation.Id, alice, "PA_a", "TR_1");
+        await ShareAsync(LiveKitWebhook.TrackPublished, conversation.Id, bob, "PA_b", "TR_2", "SCREEN_SHARE_AUDIO");
+        await ShareAsync(LiveKitWebhook.TrackPublished, conversation.Id, bob, "PA_old", "TR_3");
+        await socket.ExpectNothingAsync();
+
+        await ShareAsync(LiveKitWebhook.TrackPublished, conversation.Id, bob, "PA_b", "TR_4");
+        Assert.Equal([alice.Id, bob.Id], (await socket.ExpectAsync<CallDto>(GatewayEvents.CallUpdated)).ScreenSharerIds);
+
+        await ShareAsync(LiveKitWebhook.TrackUnpublished, conversation.Id, alice, "PA_a", "TR_1");
+        Assert.Equal([bob.Id], (await socket.ExpectAsync<CallDto>(GatewayEvents.CallUpdated)).ScreenSharerIds);
+
+        // Leaving ends the share; a new connection of the same user starts without one.
+        await LeaveAsync(conversation.Id, bob, "PA_b");
+        Assert.Empty((await socket.ExpectAsync<CallParticipantData>(GatewayEvents.CallParticipantLeft)).Call.ScreenSharerIds);
+        await ShareAsync(LiveKitWebhook.TrackPublished, conversation.Id, alice, "PA_a", "TR_5");
+        await socket.ExpectAsync(GatewayEvents.CallUpdated);
+        await JoinAsync(conversation.Id, alice, "PA_a2");
+        Assert.Empty((await socket.ExpectAsync<CallDto>(GatewayEvents.CallUpdated)).ScreenSharerIds);
+    }
+
+    [Fact]
+    public async Task Sync_takes_over_who_shares_a_screen()
+    {
+        using var alice = await factory.CreateUserAsync();
+        using var bob = await factory.CreateUserAsync();
+        var conversation = await alice.OpenDirectAsync(bob);
+        var room = $"{conversation.Id}";
+        factory.LiveKit.Rooms[room] = [(alice.Id, "PA_sa"), (bob.Id, "PA_sb")];
+        await SyncAsync();
+        using var socket = await factory.ConnectReadyAsync(bob);
+
+        try
+        {
+            factory.LiveKit.Screens["PA_sa"] = "TR_sa";
+            await SyncAsync();
+            Assert.Equal([alice.Id], (await socket.ExpectAsync<CallDto>(GatewayEvents.CallUpdated)).ScreenSharerIds);
+
+            await SyncAsync();
+            await socket.ExpectNothingAsync();
+
+            factory.LiveKit.Screens.TryRemove("PA_sa", out _);
+            await SyncAsync();
+            Assert.Empty((await socket.ExpectAsync<CallDto>(GatewayEvents.CallUpdated)).ScreenSharerIds);
+        }
+        finally
+        {
+            factory.LiveKit.Rooms.TryRemove(room, out _);
+            await SyncAsync();
+        }
+    }
+
+    private Task ShareAsync(
+        string type, Guid conversationId, TestUser user, string sid, string trackSid, string source = "SCREEN_SHARE") =>
+        SendAsync(FakeLiveKit.Track(type, conversationId, user.Id, sid, trackSid, source));
+
     private CallRegistry Calls => factory.Services.GetRequiredService<CallRegistry>();
 
     private Task JoinAsync(Guid conversationId, TestUser user, string sid) =>

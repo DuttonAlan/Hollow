@@ -52,3 +52,9 @@ export function formatBytes(bytes: number): string {
   const digits = unit >= 2 && value < 100 ? 1 : 0;
   return `${Number(value.toFixed(digits)).toLocaleString()} ${units[unit]}`;
 }
+
+/** "Sam", "Sam and Alex", "Sam, Alex and Jo". */
+export function listNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}

@@ -63,6 +63,8 @@ export interface Conversation {
   unreadCount: number;
   /** The signed-in user gets no notifications for it, and its calls don't ring. */
   isMuted: boolean;
+  /** The signed-in user removed it from their list. The next message shows it again. */
+  isHidden: boolean;
 }
 
 export interface MessagePage {
@@ -95,6 +97,10 @@ export interface ReadyData {
   calls: Call[];
   /** Includes the signed-in user. */
   onlineUserIds: string[];
+  /** Everyone on the server, the signed-in user too, by display name. */
+  users: User[];
+  /** The users the signed-in user pinned. */
+  pinnedUserIds: string[];
   /** Largest file the server accepts. */
   maxAttachmentBytes: number;
 }
@@ -107,6 +113,8 @@ export interface Call {
   startedAt: string;
   /** In the order they joined. */
   participantIds: string[];
+  /** Participants who share a screen, in the order they started. */
+  screenSharerIds: string[];
 }
 
 /** What it takes to join a call: LiveKit's address and a token for the conversation's room. */
@@ -130,6 +138,11 @@ export interface CallEndedData {
 export interface PresenceData {
   userId: string;
   isOnline: boolean;
+}
+
+export interface PinData {
+  userId: string;
+  isPinned: boolean;
 }
 
 export interface MemberAddedData {

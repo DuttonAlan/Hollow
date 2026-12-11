@@ -103,6 +103,10 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
                 .Where(c => c.Id == conversationId)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.LastActivityAt, message.CreatedAt), ct);
             await db.AdvanceReadPositionAsync(conversationId, userId, message.Id, ct);
+            // Clients show it again on message.created.
+            await db.ConversationMembers
+                .Where(m => m.ConversationId == conversationId && m.IsHidden)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsHidden, false), ct);
             await transaction.CommitAsync(ct);
         }
 

@@ -143,6 +143,10 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<bool>("IsHidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_hidden");
+
                     b.Property<bool>("IsMuted")
                         .HasColumnType("boolean")
                         .HasColumnName("is_muted");
@@ -255,6 +259,29 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasDatabaseName("ix_messages_conversation_id_id");
 
                     b.ToTable("messages", (string)null);
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PinnedUser", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("PinnedUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pinned_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("UserId", "PinnedUserId")
+                        .HasName("pk_pinned_users");
+
+                    b.HasIndex("PinnedUserId")
+                        .HasDatabaseName("ix_pinned_users_pinned_user_id");
+
+                    b.ToTable("pinned_users", (string)null);
                 });
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.RefreshToken", b =>
@@ -445,6 +472,27 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.Navigation("Author");
 
                     b.Navigation("Conversation");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PinnedUser", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "Pinned")
+                        .WithMany()
+                        .HasForeignKey("PinnedUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pinned_users_users_pinned_user_id");
+
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_pinned_users_users_user_id");
+
+                    b.Navigation("Pinned");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.RefreshToken", b =>

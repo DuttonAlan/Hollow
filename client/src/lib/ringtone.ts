@@ -36,6 +36,15 @@ export function playRingtone(): () => void {
   };
 }
 
+/** Plays the ringtone once, on the speakers chosen for calls. */
+export async function playTestSound() {
+  url ??= URL.createObjectURL(createWav());
+  const audio = new Audio(url);
+  const speaker = canChooseSpeaker ? await findAudioDevice("audiooutput", settings.speaker) : undefined;
+  if (speaker) await audio.setSinkId(speaker).catch(() => {});
+  await audio.play();
+}
+
 /** 16-bit mono PCM. */
 function createWav(): Blob {
   const samples = new Int16Array(SAMPLE_RATE * LENGTH_S);

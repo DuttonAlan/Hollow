@@ -1,9 +1,18 @@
 <script lang="ts">
   import { canChooseSpeaker, listAudioDevices, type AudioDeviceKind } from "#lib/audioDevices.ts";
+  import type { Snippet } from "svelte";
   import { settings, type AudioDevice } from "#lib/settings.svelte.ts";
   import { voice } from "#lib/voice.svelte.ts";
 
   // Choice of microphone and speakers for calls. Applies at once, also to a running call.
+  interface Props {
+    /** Shown under the microphone. */
+    microphoneExtra?: Snippet;
+    /** Shown next to the speakers, where they can be chosen. */
+    speakerAction?: Snippet;
+  }
+
+  let { microphoneExtra, speakerAction }: Props = $props();
   const uid = $props.id();
 
   let microphones = $state<AudioDevice[]>([]);
@@ -40,23 +49,32 @@
   }
 </script>
 
-{#snippet picker(kind: AudioDeviceKind, label: string, devices: AudioDevice[], saved: AudioDevice | null)}
+{#snippet picker(
+  kind: AudioDeviceKind,
+  label: string,
+  devices: AudioDevice[],
+  saved: AudioDevice | null,
+  action?: Snippet,
+)}
   {@const selected = current(devices, saved)}
   <div class="field">
     <label for="{uid}-{kind}">{label}</label>
-    <select
-      id="{uid}-{kind}"
-      value={selected?.id ?? (saved ? "missing" : "")}
-      onchange={(e) => choose(kind, devices, e.currentTarget.value)}
-    >
-      <option value="">System default</option>
-      {#if saved && !selected}
-        <option value="missing" disabled>{saved.label}{loaded && devices.length ? " (not connected)" : ""}</option>
-      {/if}
-      {#each devices as device (device.id)}
-        <option value={device.id}>{device.label}</option>
-      {/each}
-    </select>
+    <div class="choice">
+      <select
+        id="{uid}-{kind}"
+        value={selected?.id ?? (saved ? "missing" : "")}
+        onchange={(e) => choose(kind, devices, e.currentTarget.value)}
+      >
+        <option value="">System default</option>
+        {#if saved && !selected}
+          <option value="missing" disabled>{saved.label}{loaded && devices.length ? " (not connected)" : ""}</option>
+        {/if}
+        {#each devices as device (device.id)}
+          <option value={device.id}>{device.label}</option>
+        {/each}
+      </select>
+      {@render action?.()}
+    </div>
   </div>
 {/snippet}
 
@@ -69,9 +87,10 @@
     </div>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {@render microphoneExtra?.()}
 
   {#if canChooseSpeaker}
-    {@render picker("audiooutput", "Speakers", speakers, settings.speaker)}
+    {@render picker("audiooutput", "Speakers", speakers, settings.speaker, speakerAction)}
   {:else}
     <div class="field">
       <span class="label">Speakers</span>
@@ -98,8 +117,14 @@
     font-weight: 500;
   }
 
+  .choice {
+    display: flex;
+    gap: var(--space-8);
+  }
+
   select {
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     height: var(--control);
     padding: 0 var(--space-8);
     border: 1px solid var(--line);

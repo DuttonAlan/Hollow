@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Hollow.Server.Services;
 
 /// <summary>
-/// Listing conversations, opening direct ones, marking them as read and muting them. Conversations the caller is not
+/// Listing conversations, opening direct ones, marking them as read, muting and hiding them. Conversations the caller is not
 /// a member of count as not found, so their existence isn't revealed.
 /// </summary>
 public sealed class ConversationService(HollowDbContext db, ConnectionRegistry gateway)
@@ -89,6 +89,36 @@ public sealed class ConversationService(HollowDbContext db, ConnectionRegistry g
     }
 
     /// <summary>
+    /// Marks every conversation of the user as read up to its newest message. The user's other devices get each
+    /// conversation that changed.
+    /// </summary>
+    public async Task MarkAllReadAsync(Guid userId, CancellationToken ct)
+    {
+        var newest = await db.ConversationMembers
+            .Where(m => m.UserId == userId)
+            .Select(m => new
+            {
+                m.ConversationId,
+                MessageId = m.Conversation.Messages.OrderByDescending(x => x.Id).Select(x => (Guid?)x.Id).FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+
+        var changed = new List<Guid>();
+        foreach (var (conversationId, messageId) in newest.Select(n => (n.ConversationId, n.MessageId)))
+        {
+            if (messageId is { } id && await db.AdvanceReadPositionAsync(conversationId, userId, id, ct))
+            {
+                changed.Add(conversationId);
+            }
+        }
+
+        foreach (var conversationId in changed)
+        {
+            await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, conversationId, [userId]);
+        }
+    }
+
+    /// <summary>
     /// Turns notifications for the conversation off or on again, for this member only.
     /// </summary>
     public async Task SetMutedAsync(Guid id, Guid userId, MuteRequest request, CancellationToken ct)
@@ -101,6 +131,26 @@ public sealed class ConversationService(HollowDbContext db, ConnectionRegistry g
         var changed = await db.ConversationMembers
             .Where(m => m.ConversationId == id && m.UserId == userId && m.IsMuted != request.Muted)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsMuted, request.Muted), ct);
+        if (changed > 0)
+        {
+            await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, id, [userId]);
+        }
+    }
+
+    /// <summary>
+    /// Removes the conversation from this member's list, or puts it back. Nothing is deleted, and the next message
+    /// shows it again.
+    /// </summary>
+    public async Task SetHiddenAsync(Guid id, Guid userId, HideRequest request, CancellationToken ct)
+    {
+        if (!await db.IsMemberAsync(id, userId, ct))
+        {
+            throw new NotFoundException();
+        }
+
+        var changed = await db.ConversationMembers
+            .Where(m => m.ConversationId == id && m.UserId == userId && m.IsHidden != request.Hidden)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsHidden, request.Hidden), ct);
         if (changed > 0)
         {
             await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, id, [userId]);

@@ -32,6 +32,12 @@ Joining an empty room starts a new call, which would ring for everyone. So the c
 
 Being removed from the call, or joining it on another device, also ends the connection. The client doesn't rejoin then.
 
+## Testing the microphone
+
+**Settings → Voice** can test the microphone outside a call. The test opens the microphone in the webview, without LiveKit, and releases it when it is stopped, when the settings are left, or when a call starts, so a call never competes with it for the device. It can't run during a call.
+
+Reducing background noise is the browser's noise suppression for the microphone, which LiveKit passes on when it opens it. It is on by default and applies at once, also during a call.
+
 ## Speakers on macOS
 
 WebKit, which shows the app on macOS, can't play call audio on a chosen device. Calls use the system's output there, and the choice of speakers only appears on Windows.

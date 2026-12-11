@@ -23,6 +23,11 @@
 
   const muteLabel = $derived(conversation?.isMuted ? "Turn on notifications" : "Turn off notifications");
 
+  // Opening a conversation that was removed from the list, e.g. from Home or a notification, puts it back.
+  $effect(() => {
+    if (conversation?.isHidden) void chat.setHidden(conversation.id, false);
+  });
+
   // Removed from the group while its details were open: don't open them for the next one.
   $effect(() => {
     if (!conversation) showDetails = false;

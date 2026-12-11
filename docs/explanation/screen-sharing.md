@@ -1,6 +1,6 @@
 # Screen sharing
 
-A shared screen is another track in the [voice call's](voice-calls.md) LiveKit room, next to the microphones. The Hollow server only allows it in the join token. It doesn't know who is sharing, so a share isn't visible outside the call.
+A shared screen is another track in the [voice call's](voice-calls.md) LiveKit room, next to the microphones. The Hollow server allows it in the join token, and learns who shares from LiveKit's webhooks and its regular comparison with LiveKit's rooms, the same way it learns who is in a call. The running call lists them, so members see who shares before they join, for example on Home.
 
 ## Only the watched screen is received
 

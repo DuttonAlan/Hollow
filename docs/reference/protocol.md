@@ -42,10 +42,13 @@ Errors use [RFC 9457 problem details](https://www.rfc-editor.org/rfc/rfc9457). V
 | `POST /auth/logout` | `{ refreshToken }` | 204, ends that session |
 | `GET /users/me` | | 200 current user |
 | `GET /users?search=&limit=` | | 200 users whose username contains `search`, prefix matches first, without the caller. `limit` 1–50, default 20 |
+| `PUT /users/{id}/pin` | | 204 · 400 own ID · 404 unknown user |
+| `DELETE /users/{id}/pin` | | 204 · 404 unknown user |
 
 - Usernames are 3–32 characters from `a–z 0–9 . _ -`, compared and stored lower-case. Display names are 1–64 characters; passwords at least 8.
 - Invite codes look like `K7QF-M2XA-9PRT` and are accepted in any case, with or without dashes.
 - `/auth/*` is rate-limited per client IP (`Auth:RateLimitPerMinute`, 429 when exceeded).
+- **Pins**: each user can pin other users, which only they see. Pinning someone who is pinned already, or unpinning someone who isn't, changes nothing. The list is in [`ready`](#ready), and changes reach the user's other devices as [`pin.updated`](#pinupdated).
 
 ### Invites (admins only, 403 otherwise)
 
@@ -69,7 +72,8 @@ A conversation:
   "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "createdAt": "…", "editedAt": null, "nonce": null },
   "lastActivityAt": "2026-12-10T18:00:00+00:00",
   "unreadCount": 2,
-  "isMuted": false
+  "isMuted": false,
+  "isHidden": false
 }
 ```
 
@@ -78,6 +82,7 @@ A conversation:
 - `lastActivityAt` is the time of the latest message, or of creation if there is none.
 - `unreadCount` is the number of messages from others after the caller's read position, so it differs per member.
 - `isMuted` is whether the caller turned notifications off for it. It also differs per member. The server sends the same events either way, and clients don't notify or ring.
+- `isHidden` is whether the caller removed it from their conversation list. It differs per member, deletes nothing, and the next message in the conversation clears it for everyone.
 - `editedAt` on a message is the time of its latest edit, or null.
 - `attachments` on a message are its [files](#attachments), in the order the sender gave them.
 
@@ -88,14 +93,16 @@ A conversation:
 | `GET /conversations/{id}/messages?before=&limit=` | | 200 `{ messages, authors, hasMore }` |
 | `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds }` | 201 the message |
 | `POST /conversations/{id}/read` | `{ messageId }` | 204 |
+| `POST /conversations/read` | | 204, marks all of the caller's conversations as read |
 | `POST /conversations/{id}/mute` | `{ muted }` | 204 |
+| `POST /conversations/{id}/hide` | `{ hidden }` | 204 |
 | `PATCH /messages/{id}` | `{ content }` | 200 the message · 403 not the author |
 | `DELETE /messages/{id}` | | 204 · 403 not the author |
 
 - Conversations the caller isn't a member of answer 404 on every endpoint, and so do the messages in them, even ones the caller wrote.
 - **Pagination**: `messages` holds up to `limit` (1–100, default 50) messages older than the message ID `before` (or the newest, without `before`), oldest first. To load further back, pass the first message's ID as `before` while `hasMore` is true. `authors` are the users who wrote the messages on the page, including ones who are no longer members.
 - **Sending**: `content` is trimmed and must be 1–4000 characters, or 0–4000 if there are attachments. `attachmentIds` (optional) are up to 10 files the caller uploaded and hasn't sent yet; otherwise the answer is 400 and nothing is sent. `nonce` is any string up to 64 characters that the client picks; the server doesn't store it but returns it in the response and in the `message.created` event, so the sender can match its optimistic copy whichever arrives first.
-- **Reading**: each member has a read position per conversation. `POST …/read` moves it to `messageId`, or to the newest existing message before that one if it was deleted. It never moves back. Sending a message moves the sender's position to that message.
+- **Reading**: each member has a read position per conversation. `POST …/read` moves it to `messageId`, or to the newest existing message before that one if it was deleted. It never moves back. `POST /conversations/read` moves it to the newest message in every conversation of the caller. Sending a message moves the sender's position to that message.
 - **Editing** follows the same rules for `content` as sending. Saving unchanged content doesn't count as an edit. Attachments can't be changed.
 - **Deleting** removes the message and its files for everyone and can't be undone.
 - Content is markdown, rendered by the client.
@@ -153,14 +160,14 @@ Each conversation has one LiveKit room for voice calls. A client gets a token he
 A running call:
 
 ```json
-{ "id": "0193…", "conversationId": "0193…", "startedBy": "0193…", "startedAt": "2026-12-11T18:00:00+00:00", "participantIds": ["0193…"] }
+{ "id": "0193…", "conversationId": "0193…", "startedBy": "0193…", "startedAt": "2026-12-11T18:00:00+00:00", "participantIds": ["0193…"], "screenSharerIds": [] }
 ```
 
-`participantIds` are in the order they joined.
+`participantIds` are in the order they joined, `screenSharerIds` (the participants who share a screen) in the order they started sharing. A participant who reconnects with a new connection has to share again.
 
 ### LiveKit webhooks
 
-`POST /livekit/webhook` receives [LiveKit's webhooks](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/). The `Authorization` header must hold a token signed with the LiveKit API secret that contains the SHA-256 hash of the body; otherwise the answer is 401. The server uses `participant_joined`, `participant_left` and `room_finished` and answers 200 to all others.
+`POST /livekit/webhook` receives [LiveKit's webhooks](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/). The `Authorization` header must hold a token signed with the LiveKit API secret that contains the SHA-256 hash of the body; otherwise the answer is 401. The server uses `participant_joined`, `participant_left`, `track_published`, `track_unpublished` (for screens, track source `SCREEN_SHARE`) and `room_finished`, and answers 200 to all others.
 
 ## Gateway
 
@@ -204,13 +211,13 @@ Sent once, right after the connection opens.
 
 #### `ready`
 
-Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated) and the largest file the server accepts. After a reconnect, clients replace their conversation list, calls and online users with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
+Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated), everyone on the server, the users they [pinned](#accounts) and the largest file the server accepts. After a reconnect, clients replace their conversation list, calls, online users, users and pins with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
 
 ```json
-{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "maxAttachmentBytes": 26214400 } }
+{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "users": [{ "id": "0193…", "username": "bob", "displayName": "Bob" }], "pinnedUserIds": ["0193…"], "maxAttachmentBytes": 26214400 } }
 ```
 
-`onlineUserIds` covers all users of the server, including the signed-in one. Other events can arrive between `hello` and `ready`. A `presence.updated` among them is newer than this list.
+`onlineUserIds` and `users` cover all users of the server, including the signed-in one. `users` are sorted by display name, `pinnedUserIds` by when they were pinned. Other events can arrive between `hello` and `ready`. A `presence.updated` among them is newer than this list.
 
 If the account no longer exists, the server closes the connection with status 1008 instead.
 
@@ -223,9 +230,9 @@ The user has a new conversation: they or someone else created it, or they were a
 The conversation changed. `data` is the whole conversation as this user sees it, which replaces the one they have. Sent
 
 - to every member after a rename, a change of owner, or a deleted message (which can change `lastMessage`, `lastActivityAt` and `unreadCount`);
-- only to the user's own connections when they mark it as read, mute or unmute it, so their other devices follow.
+- only to the user's own connections when they mark it as read (also with `POST /conversations/read`, once for each conversation that changed), mute or unmute it, hide or show it, so their other devices follow.
 
-New messages don't cause this event: clients update `lastMessage`, `lastActivityAt` and `unreadCount` from `message.created`. Events from simultaneous requests can arrive in either order, so this one may carry an older `lastMessage` than a `message.created` before it.
+New messages don't cause this event: clients update `lastMessage`, `lastActivityAt` and `unreadCount` from `message.created`, and clear `isHidden`. Events from simultaneous requests can arrive in either order, so this one may carry an older `lastMessage` than a `message.created` before it.
 
 #### `member.added`
 
@@ -275,6 +282,10 @@ Someone else joined the call or left it, and the call goes on. `userId` is who, 
 { "type": "call.participant_joined", "data": { "userId": "0193…", "call": { "id": "0193…", … } } }
 ```
 
+#### `call.updated`
+
+Someone in the call started or stopped sharing a screen. `data` is the call, which replaces the one the client has. Sent to every member's connections. Joining and leaving don't cause this event: their events carry the call, without the screen of a participant who left.
+
 #### `call.ended`
 
 The last participant left. `id` is the call's ID. Sent to every member's connections.
@@ -292,6 +303,22 @@ A user came online or went offline. Sent to every connection on the server excep
 ```
 
 A user is online while at least one of their devices is connected, and for another 10 seconds after the last one disconnects (`Gateway:OfflineDelaySeconds`). Reconnecting within that time sends nothing.
+
+#### `user.created`
+
+Someone registered. `data` is the new user. Sent to every connection on the server.
+
+```json
+{ "type": "user.created", "data": { "id": "0193…", "username": "dave", "displayName": "Dave" } }
+```
+
+#### `pin.updated`
+
+The user pinned or unpinned someone. Sent to the user's own connections, including the one that made the change.
+
+```json
+{ "type": "pin.updated", "data": { "userId": "0193…", "isPinned": true } }
+```
 
 #### `pong`
 

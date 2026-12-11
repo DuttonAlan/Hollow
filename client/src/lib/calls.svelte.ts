@@ -23,6 +23,9 @@ class Calls {
     gateway.on<Call>("call.started", (call) => this.#onStarted(call));
     gateway.on<CallParticipantData>("call.participant_joined", (data) => this.#onParticipantsChanged(data));
     gateway.on<CallParticipantData>("call.participant_left", (data) => this.#onParticipantsChanged(data));
+    gateway.on<Call>("call.updated", (call) => {
+      if (this.#running[call.conversationId]?.id === call.id) this.#running[call.conversationId] = call;
+    });
     gateway.on<CallEndedData>("call.ended", (data) => this.#onEnded(data));
     gateway.on<MemberRemovedData>("member.removed", ({ conversationId, userId }) => {
       if (userId === session.user?.id) this.#remove(conversationId);
@@ -31,6 +34,16 @@ class Calls {
 
   get(conversationId: string): Call | undefined {
     return this.#running[conversationId];
+  }
+
+  /** All running calls the user can see, longest running first. */
+  get all(): Call[] {
+    return Object.values(this.#running).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+  }
+
+  /** The call the user is in, among those this client knows of. */
+  of(userId: string): Call | undefined {
+    return Object.values(this.#running).find((call) => call.participantIds.includes(userId));
   }
 
   /** Calls that others started and that the user hasn't answered yet. */

@@ -6,12 +6,15 @@
   import { isTauri } from "@tauri-apps/api/core";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onMount } from "svelte";
+  import { applyAppearance } from "#lib/appearance.ts";
   import { session } from "#lib/session.svelte.ts";
   import { hasSavedServer, settings } from "#lib/settings.svelte.ts";
 
   let { children } = $props();
 
   const signedOutRoute = $derived(page.route.id?.startsWith("/(auth)") ?? false);
+
+  $effect(() => applyAppearance(settings.appearance));
 
   // Once per app start. Changing servers restores explicitly (server screen, settings).
   onMount(() => {

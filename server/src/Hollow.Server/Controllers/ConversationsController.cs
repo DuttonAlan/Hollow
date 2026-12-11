@@ -25,10 +25,24 @@ public sealed class ConversationsController(ConversationService conversations) :
         return created ? Created($"/conversations/{conversation.Id}", conversation) : Ok(conversation);
     }
 
+    [HttpPost("read")]
+    public async Task<NoContentResult> MarkAllRead(CancellationToken ct)
+    {
+        await conversations.MarkAllReadAsync(User.GetUserId(), ct);
+        return NoContent();
+    }
+
     [HttpPost("{id:guid}/read")]
     public async Task<NoContentResult> MarkRead(Guid id, MarkReadRequest request, CancellationToken ct)
     {
         await conversations.MarkReadAsync(id, User.GetUserId(), request, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/hide")]
+    public async Task<NoContentResult> SetHidden(Guid id, HideRequest request, CancellationToken ct)
+    {
+        await conversations.SetHiddenAsync(id, User.GetUserId(), request, ct);
         return NoContent();
     }
 

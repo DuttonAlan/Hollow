@@ -60,6 +60,16 @@ public sealed partial class CallService(
             {
                 await PublishAsync(calls.Leave(conversationId, participant));
             }
+            else if (webhook.Event is LiveKitWebhook.TrackPublished or LiveKitWebhook.TrackUnpublished)
+            {
+                if (webhook.Track is { IsScreenShare: true, Sid: { } trackSid })
+                {
+                    var screen = new ScreenShare(participant, trackSid);
+                    await PublishAsync(webhook.Event == LiveKitWebhook.TrackPublished
+                        ? calls.StartScreen(conversationId, screen)
+                        : calls.StopScreen(conversationId, screen));
+                }
+            }
             else if (webhook.Event == LiveKitWebhook.ParticipantJoined)
             {
                 // The token was issued to a member, but they may have been removed since.
@@ -115,6 +125,7 @@ public sealed partial class CallService(
 
             var memberIds = await db.MemberIdsAsync(conversationId, ct);
             var participants = new List<CallParticipant>();
+            var screens = new List<ScreenShare>();
             foreach (var info in (await liveKit.ListParticipantsAsync(room.Name, ct)).OrderBy(p => p.JoinedAt))
             {
                 if (!info.IsActive || ToParticipant(info) is not { } participant)
@@ -125,6 +136,9 @@ public sealed partial class CallService(
                 if (memberIds.Contains(participant.UserId))
                 {
                     participants.Add(participant);
+                    screens.AddRange((info.Tracks ?? [])
+                        .Where(t => t.IsScreenShare && t.Sid is not null)
+                        .Select(t => new ScreenShare(participant, t.Sid!)));
                 }
                 else
                 {
@@ -134,7 +148,8 @@ public sealed partial class CallService(
 
             if (participants.Count > 0)
             {
-                actual[conversationId] = new CallSnapshot(DateTimeOffset.FromUnixTimeSeconds(room.CreationTime), participants);
+                actual[conversationId] = new CallSnapshot(
+                    DateTimeOffset.FromUnixTimeSeconds(room.CreationTime), participants, screens);
             }
         }
 
@@ -165,6 +180,7 @@ public sealed partial class CallService(
                 GatewayEvents.CallParticipantJoined, new CallParticipantData(change.UserId!.Value, call)),
             CallChangeKind.ParticipantLeft => GatewayEnvelope.Create(
                 GatewayEvents.CallParticipantLeft, new CallParticipantData(change.UserId!.Value, call)),
+            CallChangeKind.Updated => GatewayEnvelope.Create(GatewayEvents.CallUpdated, call),
             _ => GatewayEnvelope.Create(GatewayEvents.CallEnded, new CallEndedData(call.Id, call.ConversationId)),
         };
         var memberIds = await db.MemberIdsAsync(call.ConversationId, CancellationToken.None);

@@ -6,11 +6,15 @@ import { onAction, sendNotification } from "@tauri-apps/plugin-notification";
 // Imported before subscribing to the gateway, so names are up to date when an event gets here.
 import { chat } from "#lib/chat.svelte.ts";
 import { gateway } from "#lib/gateway.svelte.ts";
-import { renderMarkdown } from "#lib/markdown.ts";
+import { messagePreview } from "#lib/preview.ts";
 import { session } from "#lib/session.svelte.ts";
-import { isImage, type Conversation, type Message, type ReadyData } from "#lib/types.ts";
+import { settings } from "#lib/settings.svelte.ts";
+import { isMac } from "#lib/shortcuts.ts";
+import type { Conversation, Message, ReadyData } from "#lib/types.ts";
 
 const MAX_TEXT_LENGTH = 200;
+/** Without a sound name the system plays none. */
+const SOUND = isMac ? "Ping" : "Default";
 
 class Notifications {
   /** The newest message by conversation, to find what arrived while disconnected. Null before the first `ready`. */
@@ -27,7 +31,7 @@ class Notifications {
     }).catch((e: unknown) => console.warn("[notifications] clicks won't open conversations", e));
   }
 
-  /** The text is the one the ringing call shows in the app. */
+  /** The text is the one the ringing call shows in the app. It is shown even when message text is hidden. */
   call(conversationId: string, text: string) {
     const conversation = chat.get(conversationId);
     if (conversation) this.#show(conversation, text);
@@ -61,30 +65,25 @@ class Notifications {
 
   #showMessage(conversation: Conversation, message: Message) {
     if (message.authorId === session.user?.id) return;
-    const text = plainText(message.content) || describeAttachments(message);
     const author = chat.users[message.authorId]?.displayName ?? "Someone";
+    if (!settings.notificationText) {
+      this.#show(conversation, conversation.kind === "group" ? `New message from ${author}` : "New message");
+      return;
+    }
+    const text = messagePreview(message);
     this.#show(conversation, conversation.kind === "group" ? `${author}: ${text}` : text);
   }
 
   #show(conversation: Conversation, text: string) {
-    if (!isTauri() || conversation.isMuted || document.hasFocus()) return;
+    if (!isTauri() || !settings.notifications || conversation.isMuted || document.hasFocus()) return;
     const characters = [...text];
     sendNotification({
       title: chat.title(conversation),
       body: characters.length > MAX_TEXT_LENGTH ? `${characters.slice(0, MAX_TEXT_LENGTH).join("")}…` : text,
+      sound: settings.notificationSound ? SOUND : undefined,
       extra: { conversationId: conversation.id },
     });
   }
-}
-
-function plainText(markdown: string): string {
-  return new DOMParser().parseFromString(renderMarkdown(markdown), "text/html").body.textContent.trim();
-}
-
-function describeAttachments({ attachments }: Message): string {
-  const images = attachments.every(isImage);
-  if (attachments.length === 1) return images ? "Sent an image" : "Sent a file";
-  return `Sent ${attachments.length} ${images ? "images" : "files"}`;
 }
 
 async function open(conversationId: string) {

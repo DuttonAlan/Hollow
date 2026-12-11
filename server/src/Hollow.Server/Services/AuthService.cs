@@ -1,6 +1,7 @@
 using Hollow.Server.Contracts;
 using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Data.Entities;
+using Hollow.Server.Infrastructure.Gateway;
 using Hollow.Server.Services.Exceptions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,8 @@ namespace Hollow.Server.Services;
 /// <summary>
 /// Registering with an invite, signing in, and keeping or ending a session.
 /// </summary>
-public sealed class AuthService(HollowDbContext db, IPasswordHasher<User> hasher, TokenService tokens)
+public sealed class AuthService(
+    HollowDbContext db, IPasswordHasher<User> hasher, TokenService tokens, ConnectionRegistry gateway)
 {
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct)
     {
@@ -63,6 +65,9 @@ public sealed class AuthService(HollowDbContext db, IPasswordHasher<User> hasher
         }
 
         await transaction.CommitAsync(ct);
+        // Everyone else lists all users, so they learn about the new one. Not cancellable: the account exists now.
+        await gateway.SendToOthersAsync(
+            user.Id, GatewayEnvelope.Create(GatewayEvents.UserCreated, UserDto.From(user)), CancellationToken.None);
         return await tokens.IssueAsync(user, ct);
     }
 

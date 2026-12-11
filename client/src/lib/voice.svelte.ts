@@ -80,7 +80,10 @@ class Voice {
     if (attempt !== this.#attempt) return;
 
     const room = new Room({
-      audioCaptureDefaults: microphone ? { deviceId: microphone } : undefined,
+      audioCaptureDefaults: {
+        ...(microphone ? { deviceId: microphone } : {}),
+        noiseSuppression: settings.noiseSuppression,
+      },
       audioOutput: speaker ? { deviceId: speaker } : undefined,
       // Screens are sent and received no larger than they are shown, and not at all while nobody watches.
       adaptiveStream: { pixelDensity: "screen" },
@@ -183,6 +186,22 @@ class Voice {
   async chooseDevice(kind: AudioDeviceKind, device: AudioDevice | null) {
     saveSettings(kind === "audioinput" ? { microphone: device } : { speaker: device });
     await this.#applyDevice(kind, device);
+  }
+
+  /** Saves the choice and applies it at once when in a call. */
+  async setNoiseSuppression(on: boolean) {
+    saveSettings({ noiseSuppression: on });
+    const room = this.#room;
+    if (!room) return;
+    // For when the microphone starts again, e.g. after switching devices.
+    room.options.audioCaptureDefaults = { ...room.options.audioCaptureDefaults, noiseSuppression: on };
+    try {
+      await room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack?.applyConstraints({
+        noiseSuppression: on,
+      });
+    } catch (e) {
+      console.warn("[voice] could not change noise suppression", e);
+    }
   }
 
   /** Makes the microphone match `muted`, including when that changes while the microphone is being switched. */
