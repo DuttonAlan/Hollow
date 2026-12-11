@@ -1,5 +1,6 @@
 using System.Net;
 using Hollow.Server.Contracts;
+using Hollow.Server.Infrastructure.Data.Entities;
 using Hollow.Server.Infrastructure.Gateway;
 
 namespace Hollow.Server.Tests;
@@ -35,7 +36,8 @@ public sealed class PeopleTests(HollowFactory factory) : IClassFixture<HollowFac
         using var dave = await factory.CreateUserAsync();
 
         var created = await socket.ExpectAsync<UserDto>(GatewayEvents.UserCreated);
-        Assert.Equal(new UserDto(dave.Id, dave.Auth.User.Username, dave.Auth.User.DisplayName), created);
+        Assert.Equal(
+            new UserDto(dave.Id, dave.Auth.User.Username, dave.Auth.User.DisplayName, null, dave.Auth.User.AvatarColor, Availability.Online, null), created);
     }
 
     [Fact]

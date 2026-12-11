@@ -1,13 +1,15 @@
 <script lang="ts">
   import IncomingCall from "#lib/components/IncomingCall.svelte";
+  import ProfileCard from "#lib/components/ProfileCard.svelte";
   import Sidebar from "#lib/components/Sidebar.svelte";
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
-  import { clearThumbnails } from "#lib/media.ts";
+  import { clearImages } from "#lib/media.ts";
   import { uploads } from "#lib/uploads.svelte.ts";
   import { notifications } from "#lib/notifications.ts";
   import { people } from "#lib/people.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
+  import { profileCard } from "#lib/profileCard.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { gatewayUrl, settings } from "#lib/settings.svelte.ts";
@@ -21,6 +23,7 @@
     gateway.start(gatewayUrl(settings.serverUrl), () => session.accessToken());
     return () => {
       gateway.stop();
+      profileCard.close();
       voice.leave();
       calls.reset();
       chat.reset();
@@ -28,7 +31,7 @@
       people.reset();
       notifications.reset();
       uploads.reset();
-      clearThumbnails();
+      clearImages();
     };
   });
 
@@ -49,6 +52,7 @@
 </div>
 
 <IncomingCall />
+<ProfileCard />
 
 <style>
   .app {

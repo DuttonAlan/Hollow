@@ -1,7 +1,8 @@
 // Who is online, kept up to date by the gateway.
 import { SvelteSet } from "svelte/reactivity";
 import { gateway } from "#lib/gateway.svelte.ts";
-import type { PresenceData, ReadyData } from "#lib/types.ts";
+import { people } from "#lib/people.svelte.ts";
+import type { Availability, PresenceData, ReadyData } from "#lib/types.ts";
 
 class Presence {
   #online = new SvelteSet<string>();
@@ -29,6 +30,12 @@ class Presence {
 
   isOnline(userId: string): boolean {
     return this.known && this.#online.has(userId);
+  }
+
+  /** What the user chose to show while online, or null while they are offline. */
+  status(userId: string): Availability | null {
+    if (!this.isOnline(userId)) return null;
+    return people.get(userId)?.availability ?? "online";
   }
 
   reset() {

@@ -34,12 +34,17 @@
   --bad-soft: #3a1c1c;
   --on-bad: #111111;
 
-  /* Avatars, picked by ID. The same in every appearance, so people stay recognizable. */
+  /* Avatars: the server gives each new user the color fewest others have, and they can choose another; groups get
+     theirs by ID. The same in every appearance, so people stay recognizable. The server knows how many there are
+     (AccountRules.AvatarColors). */
   --avatar-1: #c2703d;
   --avatar-2: #b0567a;
   --avatar-3: #3f7fa6;
   --avatar-4: #5d6b63;
   --avatar-5: #6b5b95;
+  --avatar-6: #3f8760;
+  --avatar-7: #b84c4c;
+  --avatar-8: #9a7a2c;
   --avatar-group-1: #3d5a47;
   --avatar-group-2: #5a4a3a;
   --avatar-group-3: #3a4656;

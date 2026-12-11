@@ -17,7 +17,7 @@
     />
     <span class="option-text">
       Desktop notifications
-      <span class="hint">Conversations you turned notifications off for stay quiet either way.</span>
+      <span class="hint">Conversations you turned notifications off for stay quiet either way, and so does everything while you're in Do not disturb.</span>
     </span>
   </label>
   <label class="option">

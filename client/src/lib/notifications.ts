@@ -1,4 +1,5 @@
-// Desktop notifications for messages and calls while Hollow isn't focused. Clicking one opens its conversation.
+// Desktop notifications for messages and calls while Hollow isn't focused and the user doesn't want to be left
+// alone (Do not disturb). Clicking one opens its conversation.
 import { goto } from "$app/navigation";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -76,6 +77,7 @@ class Notifications {
 
   #show(conversation: Conversation, text: string) {
     if (!isTauri() || !settings.notifications || conversation.isMuted || document.hasFocus()) return;
+    if (session.user?.availability === "doNotDisturb") return;
     const characters = [...text];
     sendNotification({
       title: chat.title(conversation),

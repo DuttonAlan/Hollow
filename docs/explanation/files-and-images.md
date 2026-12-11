@@ -1,6 +1,6 @@
 # Files and images
 
-Why uploads, downloads and image metadata work the way they do. The endpoints are in the [protocol reference](../reference/protocol.md#attachments).
+Why uploads, downloads, image metadata and pictures work the way they do. The endpoints are in the [protocol reference](../reference/protocol.md#attachments).
 
 ## Upload first, then send
 
@@ -31,3 +31,11 @@ An image whose structure can't be read is refused rather than stored with its me
 ## Files can't run in the app
 
 Someone could upload an HTML page with a script. The server never serves such a file for display: only images it has decoded itself are shown, everything else is offered for saving, and browsers are told not to guess a different type.
+
+## Profile and group pictures are made anew
+
+Pictures are the exception to cutting metadata out: the server decodes the upload, cuts the chosen square and saves it as a small WebP image. The result has none of the original's metadata, because a new file is written. It is also small enough to show in every list, and it is never larger than it needs to be for the biggest place it appears.
+
+The square is chosen in the app, which shows the picture the way the webview displays it, already turned upright. Its coordinates are therefore in the turned picture, and the server turns the picture the same way before cutting.
+
+Every new picture gets a new ID, and the old file is deleted. A picture with a given ID never changes, so clients fetch it once, with the token like other images, and keep it in memory for as long as they run. Unlike attachments, any signed-in user may fetch any picture: a group's picture is only seen by its members, but the IDs are random enough that nobody else finds one.

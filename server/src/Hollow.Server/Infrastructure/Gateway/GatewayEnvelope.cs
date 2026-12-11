@@ -42,6 +42,7 @@ public static class GatewayEvents
     public const string CallEnded = "call.ended";
     public const string PresenceUpdated = "presence.updated";
     public const string UserCreated = "user.created";
+    public const string UserUpdated = "user.updated";
     public const string PinUpdated = "pin.updated";
     public const string Pong = "pong";
     public const string Error = "error";

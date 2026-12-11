@@ -1,4 +1,5 @@
-// Everyone on the server and whom the signed-in user pinned, kept up to date by the gateway.
+// Everyone on the server, their profiles and statuses, and whom the signed-in user pinned, kept up to date by the
+// gateway.
 import { SvelteSet } from "svelte/reactivity";
 import { gateway } from "#lib/gateway.svelte.ts";
 import { session } from "#lib/session.svelte.ts";
@@ -16,6 +17,7 @@ class People {
       for (const id of pinnedUserIds) this.#pinned.add(id);
     });
     gateway.on<User>("user.created", (user) => (this.#users[user.id] = user));
+    gateway.on<User>("user.updated", (user) => this.update(user));
     gateway.on<PinData>("pin.updated", ({ userId, isPinned }) => this.#apply(userId, isPinned));
   }
 
@@ -32,6 +34,12 @@ class People {
   name(userId: string): string {
     if (userId === session.user?.id) return "You";
     return this.#users[userId]?.displayName ?? "Someone";
+  }
+
+  /** Takes a new copy of a profile, the signed-in user's too. */
+  update(user: User) {
+    this.#users[user.id] = user;
+    if (session.user?.id === user.id) session.user = { ...session.user, ...user };
   }
 
   isPinned(userId: string): boolean {

@@ -64,6 +64,13 @@ class Session {
     this.#accept(await request<AuthResponse>(settings.serverUrl, "/auth/register", { method: "POST", body: registration }));
   }
 
+  /** Sets a new password. The server ends every session, so this one continues with the new tokens it gets. */
+  async changePassword(currentPassword: string, newPassword: string) {
+    this.#accept(
+      await this.api<AuthResponse>("/auth/password", { method: "POST", body: { currentPassword, newPassword } }),
+    );
+  }
+
   async logout() {
     const refreshToken = this.#refreshToken;
     const serverUrl = settings.serverUrl;

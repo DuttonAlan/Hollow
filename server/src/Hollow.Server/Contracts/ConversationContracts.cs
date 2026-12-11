@@ -26,6 +26,7 @@ public sealed record ConversationDto(
     ConversationKind Kind,
     string? Name,
     Guid? OwnerId,
+    Guid? AvatarId,
     IReadOnlyList<UserDto> Members,
     MessageDto? LastMessage,
     DateTimeOffset LastActivityAt,
@@ -41,10 +42,13 @@ public sealed record ConversationDto(
         me.Conversation.Kind,
         me.Conversation.Name,
         me.Conversation.OwnerId,
+        me.Conversation.AvatarId,
         me.Conversation.Members
             .OrderBy(m => m.JoinedAt)
             .ThenBy(m => m.UserId)
-            .Select(m => new UserDto(m.User.Id, m.User.Username, m.User.DisplayName))
+            .Select(m => m.User)
+            .AsQueryable()
+            .Select(UserDto.Projection)
             .ToList(),
         me.Conversation.Messages
             .OrderByDescending(m => m.Id)

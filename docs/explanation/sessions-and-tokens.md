@@ -36,6 +36,8 @@ On the client, the refresh token is in the macOS Keychain or the Windows Credent
 
 Signing out revokes the family, so the session can't be refreshed. An access token that was already issued stays valid until it expires.
 
+Changing the password revokes every family of the user, on all devices, and starts a new one for the device that changed it. Someone who learned the old password then loses access at the latest when their access token expires.
+
 The gateway checks the token only when a connection opens. An open connection carries on after its token expires, which avoids dropping everyone every 15 minutes. It also means that revoking a session doesn't close connections that are already open.
 
 ## Why issuing is separate from signing in

@@ -9,12 +9,15 @@
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
+  import { profileCard } from "#lib/profileCard.svelte.ts";
+  import { activeStatus, availabilityLabel, statusText } from "#lib/status.ts";
   import { filesIn, uploads } from "#lib/uploads.svelte.ts";
   import { voice } from "#lib/voice.svelte.ts";
 
   const conversation = $derived(chat.get(page.params.id ?? ""));
   let showDetails = $state(false);
-  const partner = $derived(conversation ? chat.partner(conversation) : undefined);
+  const partner = $derived(conversation?.kind === "direct" ? chat.partner(conversation) : undefined);
+  const partnerStatus = $derived(activeStatus(partner?.customStatus));
 
   const inCall = $derived(!!conversation && voice.conversationId === conversation.id);
   const callLabel = $derived(
@@ -60,11 +63,15 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="conversation" {ondragover} {ondrop}>
     <header>
-      <h1>{chat.title(conversation)}</h1>
-      {#if conversation.kind === "direct" && partner}
+      {#if partner}
+        {@const id = partner.id}
+        <h1><button class="title" onclick={(e) => profileCard.open(id, e)}>{chat.title(conversation)}</button></h1>
         <span>
-          @{partner.username}{#if presence.known}{" · "}{presence.isOnline(partner.id) ? "Online" : "Offline"}{/if}
+          @{partner.username}{#if presence.known}{" · "}{availabilityLabel(presence.status(partner.id))}{/if}
         </span>
+        {#if partnerStatus}<span class="custom">{statusText(partnerStatus)}</span>{/if}
+      {:else}
+        <h1>{chat.title(conversation)}</h1>
       {/if}
       {#if conversation.kind === "group"}
         <span>{conversation.members.length} {conversation.members.length === 1 ? "member" : "members"}</span>
@@ -138,6 +145,31 @@
   h1 {
     font-size: var(--font-size-lg);
     line-height: var(--line-height-lg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  h1 .title {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    overflow: hidden;
+    color: var(--text);
+    font-weight: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  h1 .title:hover {
+    background: none;
+    text-decoration: underline;
+  }
+
+  span.custom {
+    flex-shrink: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

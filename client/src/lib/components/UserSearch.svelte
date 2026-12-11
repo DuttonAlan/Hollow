@@ -86,7 +86,7 @@
   {#each results as user, i (user.id)}
     <li role="option" aria-selected={i === selected}>
       <button type="button" class="row" class:selected={i === selected} {disabled} onclick={() => onpick(user)} onmouseenter={() => (selected = i)}>
-        <Avatar id={user.id} name={user.displayName} size={32} online={presence.isOnline(user.id)} />
+        <Avatar id={user.id} name={user.displayName} size={32} status={presence.status(user.id)} />
         <span class="names">
           <span class="display">{user.displayName}</span>
           <span class="username">@{user.username}</span>

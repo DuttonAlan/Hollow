@@ -3,6 +3,7 @@
   import { chat, type ChatMessage } from "#lib/chat.svelte.ts";
   import { formatDay, formatFullTime, formatTime, sameDay } from "#lib/format.ts";
   import { renderMarkdown } from "#lib/markdown.ts";
+  import { profileCard } from "#lib/profileCard.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { isImage, type Conversation, type ImageAttachment } from "#lib/types.ts";
   import AttachmentImage from "./AttachmentImage.svelte";
@@ -144,10 +145,15 @@
     {#each groups as group (group.messages[0].id)}
       {#if group.startsDay}<div class="day">{formatDay(group.messages[0].createdAt)}</div>{/if}
       <article class="group">
-        <Avatar id={group.authorId} name={authorName(group.authorId)} />
+        <button
+          class="face"
+          onclick={(e) => profileCard.open(group.authorId, e)}
+          aria-label="Profile of {authorName(group.authorId)}"
+          tabindex="-1"><Avatar id={group.authorId} name={authorName(group.authorId)} /></button
+        >
         <div class="body">
           <header>
-            <span class="author">{authorName(group.authorId)}</span>
+            <button class="author" onclick={(e) => profileCard.open(group.authorId, e)}>{authorName(group.authorId)}</button>
             <time datetime={group.messages[0].createdAt} title={formatFullTime(group.messages[0].createdAt)}>
               {formatTime(group.messages[0].createdAt)}
             </time>
@@ -321,8 +327,26 @@
     gap: var(--space-8);
   }
 
+  .face,
+  .author {
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+
+  .face {
+    display: flex;
+    align-self: flex-start;
+    border-radius: 50%;
+  }
+
   .author {
     font-weight: 600;
+  }
+
+  .author:hover {
+    text-decoration: underline;
   }
 
   time {

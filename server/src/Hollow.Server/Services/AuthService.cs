@@ -1,6 +1,7 @@
 using Hollow.Server.Contracts;
 using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Data.Entities;
+using Hollow.Server.Infrastructure.Data.Queries;
 using Hollow.Server.Infrastructure.Gateway;
 using Hollow.Server.Services.Exceptions;
 using Microsoft.AspNetCore.Identity;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Hollow.Server.Services;
 
 /// <summary>
-/// Registering with an invite, signing in, and keeping or ending a session.
+/// Registering with an invite, signing in, changing the password, and keeping or ending a session.
 /// </summary>
 public sealed class AuthService(
     HollowDbContext db, IPasswordHasher<User> hasher, TokenService tokens, ConnectionRegistry gateway)
@@ -42,6 +43,7 @@ public sealed class AuthService(
             DisplayName = displayName,
             PasswordHash = "",
             IsAdmin = invite.GrantsAdmin,
+            AvatarColor = await db.LeastUsedAvatarColorAsync(AccountRules.AvatarColors, ct),
         };
         user.PasswordHash = hasher.HashPassword(user, request.Password!);
         db.Users.Add(user);
@@ -97,6 +99,32 @@ public sealed class AuthService(
         }
 
         return await tokens.IssueAsync(user, ct);
+    }
+
+    /// <summary>
+    /// Sets a new password and ends all of the user's sessions. The caller gets a new one in their place.
+    /// </summary>
+    public async Task<AuthResponse> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct)
+    {
+        if (AccountRules.PasswordError(request.NewPassword) is { } error)
+        {
+            throw new ValidationException("newPassword", error);
+        }
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct) ?? throw new NotFoundException();
+        if (hasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword ?? "") == PasswordVerificationResult.Failed)
+        {
+            // Not 401, which would tell the client its token is no longer valid.
+            throw new ValidationException("currentPassword", "This isn't your current password.");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        user.PasswordHash = hasher.HashPassword(user, request.NewPassword!);
+        await db.SaveChangesAsync(ct);
+        await tokens.RevokeAllAsync(userId, ct);
+        var response = await tokens.IssueAsync(user, ct);
+        await transaction.CommitAsync(ct);
+        return response;
     }
 
     public async Task<AuthResponse> RefreshAsync(RefreshRequest request, CancellationToken ct)

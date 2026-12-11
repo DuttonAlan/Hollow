@@ -23,6 +23,11 @@ public class Conversation
     public Guid? OwnerId { get; set; }
     public User? Owner { get; init; }
 
+    /// <summary>
+    /// The group's picture, or null for none. Only set for groups; every new picture gets a new ID.
+    /// </summary>
+    public Guid? AvatarId { get; set; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
     /// <summary>

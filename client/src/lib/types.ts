@@ -1,9 +1,27 @@
 // Shapes of the server's JSON. See docs/reference/protocol.md.
 
+/** Whether a user wants to be reached. Only shown while they are online. */
+export type Availability = "online" | "away" | "doNotDisturb";
+
+/** What a user wrote about themselves, such as "🎮 Playing until 10". Has an emoji, a text or both. */
+export interface CustomStatus {
+  emoji: string | null;
+  text: string | null;
+  /** When it clears itself, or null if it stays until changed. */
+  expiresAt: string | null;
+}
+
 export interface User {
   id: string;
   username: string;
   displayName: string;
+  /** The profile picture, from `/avatars/{id}`. A new picture gets a new ID. */
+  avatarId: string | null;
+  /** Behind the initial while there is no picture, 1 to `AVATAR_COLORS`. */
+  avatarColor: number;
+  availability: Availability;
+  /** Null when there is none or it expired. */
+  customStatus: CustomStatus | null;
 }
 
 export interface CurrentUser extends User {
@@ -56,6 +74,8 @@ export interface Conversation {
   name: string | null;
   /** The member who manages the group; null for direct conversations. */
   ownerId: string | null;
+  /** The group's picture, from `/avatars/{id}`; null for direct conversations, which show the other member's. */
+  avatarId: string | null;
   members: User[];
   lastMessage: Message | null;
   lastActivityAt: string;
