@@ -82,9 +82,3 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - **Font:** Rubik (`@fontsource-variable/rubik`), bundled with the app and never loaded from a CDN. Weights 400, 500 and 600.
 - **8px grid.** Use `--space-8` to `--space-64`; `--space-4` is only for tight inner gaps such as icon to label or badge padding. Body text is 16/24, small text 13/16, titles 20/32 and 24/32 (`--font-size-*` and `--line-height-*`). Buttons, inputs and list rows are `--control` (40px) tall, with `--radius-sm` (8px) corners on controls and `--radius` (16px) on cards.
 - Messages are a flat log (avatar, name, text, grouped by sender), not bubbles.
-
-## Local environment notes
-
-- Port 5432 may already be taken by another local Postgres. Set `POSTGRES_PORT` in `deploy/.env` and point the server at that port with `ConnectionStrings__Hollow` (see [the guide](docs/how-to/use-a-different-postgres-port.md)).
-- Development machines may have only 8 GB of RAM. The first `tauri dev` build compiles hundreds of Rust crates, so avoid running it at the same time as other heavy builds.
-- `gh pr create` has returned HTTP 500 for very large PRs. Retrying later worked.
