@@ -6,6 +6,11 @@ namespace Hollow.Server.Contracts;
 public sealed record UpdateProfileRequest(string? DisplayName);
 
 /// <summary>
+/// <see cref="Color"/> is from 1 to <see cref="Services.AccountRules.AvatarColors"/>.
+/// </summary>
+public sealed record SetAvatarColorRequest(int? Color);
+
+/// <summary>
 /// <see cref="Emoji"/> and <see cref="Text"/> make the custom status; leaving both out clears it.
 /// <see cref="ExpiresAt"/> clears it at that time.
 /// </summary>
@@ -24,6 +29,7 @@ public sealed record UserDto(
     string Username,
     string DisplayName,
     Guid? AvatarId,
+    int AvatarColor,
     Availability Availability,
     CustomStatusDto? CustomStatus)
 {
@@ -35,13 +41,14 @@ public sealed record UserDto(
         u.Username,
         u.DisplayName,
         u.AvatarId,
+        u.AvatarColor,
         u.Availability,
         (u.StatusEmoji == null && u.StatusText == null) || u.StatusExpiresAt <= DateTimeOffset.UtcNow
             ? null
             : new CustomStatusDto(u.StatusEmoji, u.StatusText, u.StatusExpiresAt));
 
     public static UserDto From(User user) =>
-        new(user.Id, user.Username, user.DisplayName, user.AvatarId, user.Availability, CustomStatusOf(user));
+        new(user.Id, user.Username, user.DisplayName, user.AvatarId, user.AvatarColor, user.Availability, CustomStatusOf(user));
 
     public static CustomStatusDto? CustomStatusOf(User user) =>
         (user.StatusEmoji is null && user.StatusText is null) || user.StatusExpiresAt <= DateTimeOffset.UtcNow
@@ -57,10 +64,18 @@ public sealed record CurrentUserDto(
     string Username,
     string DisplayName,
     Guid? AvatarId,
+    int AvatarColor,
     Availability Availability,
     CustomStatusDto? CustomStatus,
     bool IsAdmin)
 {
     public static CurrentUserDto From(User user) => new(
-        user.Id, user.Username, user.DisplayName, user.AvatarId, user.Availability, UserDto.CustomStatusOf(user), user.IsAdmin);
+        user.Id,
+        user.Username,
+        user.DisplayName,
+        user.AvatarId,
+        user.AvatarColor,
+        user.Availability,
+        UserDto.CustomStatusOf(user),
+        user.IsAdmin);
 }

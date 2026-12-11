@@ -15,6 +15,11 @@ public static partial class AccountRules
     public const int StatusTextMaxLength = 128;
 
     /// <summary>
+    /// How many colors there are for the background of a user's initial. Clients have the colors.
+    /// </summary>
+    public const int AvatarColors = 8;
+
+    /// <summary>
     /// Room for the longest emoji sequences, such as flags and families.
     /// </summary>
     public const int StatusEmojiMaxLength = 32;

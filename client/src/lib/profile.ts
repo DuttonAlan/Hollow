@@ -31,6 +31,11 @@ export async function setAvatar(file: File, crop: Crop) {
   );
 }
 
+/** 1 to `AVATAR_COLORS`. */
+export async function setAvatarColor(color: number) {
+  accept(await session.api<CurrentUser>("/users/me/avatar-color", { method: "PUT", body: { color } }));
+}
+
 export async function removeAvatar() {
   accept(await session.api<CurrentUser>("/users/me/avatar", { method: "DELETE" }));
 }

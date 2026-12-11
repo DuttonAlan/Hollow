@@ -355,6 +355,10 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("availability");
 
+                    b.Property<int>("AvatarColor")
+                        .HasColumnType("integer")
+                        .HasColumnName("avatar_color");
+
                     b.Property<Guid?>("AvatarId")
                         .HasColumnType("uuid")
                         .HasColumnName("avatar_id");

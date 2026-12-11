@@ -37,7 +37,7 @@ public sealed class PeopleTests(HollowFactory factory) : IClassFixture<HollowFac
 
         var created = await socket.ExpectAsync<UserDto>(GatewayEvents.UserCreated);
         Assert.Equal(
-            new UserDto(dave.Id, dave.Auth.User.Username, dave.Auth.User.DisplayName, null, Availability.Online, null), created);
+            new UserDto(dave.Id, dave.Auth.User.Username, dave.Auth.User.DisplayName, null, dave.Auth.User.AvatarColor, Availability.Online, null), created);
     }
 
     [Fact]

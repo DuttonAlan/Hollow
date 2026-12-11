@@ -107,6 +107,27 @@ public sealed class UserService(HollowDbContext db, ConnectionRegistry gateway, 
     }
 
     /// <summary>
+    /// Chooses the color behind the initial.
+    /// </summary>
+    public async Task<CurrentUserDto> SetAvatarColorAsync(Guid userId, SetAvatarColorRequest request, CancellationToken ct)
+    {
+        if (request.Color is not (>= 1 and <= AccountRules.AvatarColors))
+        {
+            throw new ValidationException("color", $"Use a color from 1 to {AccountRules.AvatarColors}.");
+        }
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct) ?? throw new NotFoundException();
+        if (user.AvatarColor != request.Color)
+        {
+            user.AvatarColor = request.Color.Value;
+            await db.SaveChangesAsync(ct);
+            await AnnounceAsync(user);
+        }
+
+        return CurrentUserDto.From(user);
+    }
+
+    /// <summary>
     /// Sets the availability and replaces the custom status.
     /// </summary>
     public async Task<CurrentUserDto> SetStatusAsync(Guid userId, SetStatusRequest request, CancellationToken ct)

@@ -37,6 +37,12 @@ public class User
     /// </summary>
     public Guid? AvatarId { get; set; }
 
+    /// <summary>
+    /// The color behind the initial while there is no picture, from 1 to <see cref="Services.AccountRules.AvatarColors"/>.
+    /// New users get the one fewest others have, and can choose another.
+    /// </summary>
+    public int AvatarColor { get; set; } = 1;
+
     public Availability Availability { get; set; }
 
     /// <summary>

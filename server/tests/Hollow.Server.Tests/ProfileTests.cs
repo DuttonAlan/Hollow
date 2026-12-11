@@ -31,6 +31,54 @@ public sealed class ProfileTests(HollowFactory factory) : IClassFixture<HollowFa
     }
 
     [Fact]
+    public async Task New_users_get_the_least_used_avatar_color()
+    {
+        for (var i = 0; i < AccountRules.AvatarColors + 2; i++)
+        {
+            var before = await CountAvatarColorsAsync();
+
+            using var user = await factory.CreateUserAsync();
+
+            // The lowest of the least used colors.
+            Assert.Equal(Array.IndexOf(before, before.Min()) + 1, user.Auth.User.AvatarColor);
+        }
+    }
+
+    private Task<int[]> CountAvatarColorsAsync() => factory.WithDbAsync(async db =>
+    {
+        var used = await db.Users.GroupBy(u => u.AvatarColor).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
+        return Enumerable.Range(1, AccountRules.AvatarColors).Select(c => used.FirstOrDefault(u => u.Key == c)?.Count ?? 0).ToArray();
+    });
+
+    [Fact]
+    public async Task Everyone_hears_about_a_new_avatar_color()
+    {
+        using var alice = await factory.CreateUserAsync();
+        using var bob = await factory.CreateUserAsync();
+        using var bobSocket = await factory.ConnectReadyAsync(bob);
+
+        var me = await TestApi.ReadAsync<CurrentUserDto>(
+            alice.Client.PutAsJsonAsync("/users/me/avatar-color", new SetAvatarColorRequest(3)));
+
+        Assert.Equal(3, me.AvatarColor);
+        var updated = await bobSocket.ExpectAsync<UserDto>(GatewayEvents.UserUpdated);
+        Assert.Equal((alice.Id, 3), (updated.Id, updated.AvatarColor));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(AccountRules.AvatarColors + 1)]
+    public async Task Avatar_colors_are_checked(int? color)
+    {
+        using var alice = await factory.CreateUserAsync();
+
+        var response = await alice.Client.PutAsJsonAsync("/users/me/avatar-color", new SetAvatarColorRequest(color));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Display_names_cant_be_empty()
     {
         using var alice = await factory.CreateUserAsync();

@@ -23,6 +23,10 @@ public sealed class UsersController(UserService users) : ControllerBase
     public Task<CurrentUserDto> SetStatus(SetStatusRequest request, CancellationToken ct) =>
         users.SetStatusAsync(User.GetUserId(), request, ct);
 
+    [HttpPut("me/avatar-color")]
+    public Task<CurrentUserDto> SetAvatarColor(SetAvatarColorRequest request, CancellationToken ct) =>
+        users.SetAvatarColorAsync(User.GetUserId(), request, ct);
+
     [HttpPut("me/avatar")]
     [TypeFilter<UploadSizeLimitFilter>]
     public async Task<CurrentUserDto> SetAvatar(IFormFile file, [FromForm] AvatarCrop crop, CancellationToken ct)

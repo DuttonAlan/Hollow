@@ -17,6 +17,8 @@ export interface User {
   displayName: string;
   /** The profile picture, from `/avatars/{id}`. A new picture gets a new ID. */
   avatarId: string | null;
+  /** Behind the initial while there is no picture, 1 to `AVATAR_COLORS`. */
+  avatarColor: number;
   availability: Availability;
   /** Null when there is none or it expired. */
   customStatus: CustomStatus | null;

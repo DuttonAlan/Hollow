@@ -62,6 +62,7 @@ A user, as everyone sees them. The current user (`GET /users/me`, `user` in toke
   "username": "alice",
   "displayName": "Alice",
   "avatarId": "0193…",
+  "avatarColor": 3,
   "availability": "away",
   "customStatus": { "emoji": "🎮", "text": "Playing until 10", "expiresAt": "2026-12-10T22:00:00+00:00" }
 }
@@ -73,10 +74,12 @@ A user, as everyone sees them. The current user (`GET /users/me`, `user` in toke
 | `PUT /users/me/status` | `{ availability, emoji, text, expiresAt }` | 200 current user · 400 invalid field |
 | `PUT /users/me/avatar` | `multipart/form-data` with one `file`, and `cropX`, `cropY`, `cropSize` | 200 current user · 400 not an image or invalid square · 413 too large |
 | `DELETE /users/me/avatar` | | 200 current user |
+| `PUT /users/me/avatar-color` | `{ color }` | 200 current user · 400 not 1–8 |
 | `GET /avatars/{id}` | | 200 a WebP image · 404 |
 
 - Every change reaches everyone, the user's own devices too, as [`user.updated`](#userupdated).
 - **Availability** is `online`, `away` or `doNotDisturb` (default `online`). It is the user's choice and says nothing about whether they are connected, which is [presence](#presenceupdated); clients only show it while the user is online. Clients of a user in `doNotDisturb` show no notifications and don't ring.
+- **Avatar color**: `avatarColor` is the color behind the user's initial while they have no picture, one of 8 that clients know, numbered from 1. A new user gets the color the fewest users have (the lowest number on a tie), so nobody shares one until there are more than 8 users, and can choose another.
 - **Custom status**: `emoji` is one emoji (a sequence such as a flag or a family counts as one), `text` is trimmed and up to 128 characters. Either may be empty, and leaving out both clears the status. `expiresAt` (optional) must be in the future; at that time the server clears the status and sends `user.updated`, within 30 seconds. Until then, an expired status is already left out of answers, where `customStatus` is null.
 - **Pictures**: `avatarId` is null without one. The server cuts the square `cropX`, `cropY`, `cropSize` out of the uploaded JPEG, PNG, GIF or WebP image, in pixels of the image with its orientation applied, and stores it as WebP, at most 256 pixels wide, without the image's metadata. A square reaching past the image is moved and shrunk to fit; without the three fields, the largest square in the middle is used. The size limit is that of [attachments](#attachments).
 - A new picture gets a new ID, and the old one is deleted, so a picture never changes: `GET /avatars/{id}` is served with `Cache-Control: private, max-age=31536000, immutable`. Any signed-in user may fetch a picture, of a user or of a [group](#groups).

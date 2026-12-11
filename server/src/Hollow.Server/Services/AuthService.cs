@@ -1,6 +1,7 @@
 using Hollow.Server.Contracts;
 using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Data.Entities;
+using Hollow.Server.Infrastructure.Data.Queries;
 using Hollow.Server.Infrastructure.Gateway;
 using Hollow.Server.Services.Exceptions;
 using Microsoft.AspNetCore.Identity;
@@ -42,6 +43,7 @@ public sealed class AuthService(
             DisplayName = displayName,
             PasswordHash = "",
             IsAdmin = invite.GrantsAdmin,
+            AvatarColor = await db.LeastUsedAvatarColorAsync(AccountRules.AvatarColors, ct),
         };
         user.PasswordHash = hasher.HashPassword(user, request.Password!);
         db.Users.Add(user);

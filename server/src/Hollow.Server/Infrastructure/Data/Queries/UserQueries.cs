@@ -27,6 +27,19 @@ public static class UserQueries
             .ToListAsync(ct);
 
     /// <summary>
+    /// The avatar color from 1 to <paramref name="colors"/> that the fewest users have, the lowest of them on a tie,
+    /// so that everyone looks different for as long as there are enough colors.
+    /// </summary>
+    public static async Task<int> LeastUsedAvatarColorAsync(this HollowDbContext db, int colors, CancellationToken ct)
+    {
+        var used = await db.Users.AsNoTracking()
+            .GroupBy(u => u.AvatarColor)
+            .Select(g => new { Color = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Color, g => g.Count, ct);
+        return Enumerable.Range(1, colors).MinBy(c => used.GetValueOrDefault(c));
+    }
+
+    /// <summary>
     /// Loads the user and locks their row until the transaction ends, so changes to their picture happen one
     /// after another.
     /// </summary>

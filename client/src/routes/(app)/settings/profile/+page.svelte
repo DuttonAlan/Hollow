@@ -1,11 +1,11 @@
 <script lang="ts">
   import { ApiError, errorMessage } from "#lib/api.ts";
-  import Avatar from "#lib/components/Avatar.svelte";
+  import Avatar, { AVATAR_COLORS } from "#lib/components/Avatar.svelte";
   import CropDialog, { PICTURE_TYPES } from "#lib/components/CropDialog.svelte";
   import SettingsHeader from "#lib/components/SettingsHeader.svelte";
   import StatusDialog from "#lib/components/StatusDialog.svelte";
   import StatusDot from "#lib/components/StatusDot.svelte";
-  import { removeAvatar, setAvailability, setAvatar, setDisplayName } from "#lib/profile.ts";
+  import { removeAvatar, setAvailability, setAvatar, setAvatarColor, setDisplayName } from "#lib/profile.ts";
   import { session } from "#lib/session.svelte.ts";
   import { activeStatus, availabilityHints, availabilityLabel, expiryLabel, statusText } from "#lib/status.ts";
   import type { Availability } from "#lib/types.ts";
@@ -13,11 +13,16 @@
   const DISPLAY_NAME_MAX_LENGTH = 64;
   const PASSWORD_MIN_LENGTH = 8;
   const availabilities: Availability[] = ["online", "away", "doNotDisturb"];
+  // In the order of --avatar-1 to --avatar-8.
+  const colorNames = ["Orange", "Pink", "Blue", "Slate", "Purple", "Green", "Red", "Gold"];
+  const colors = Array.from({ length: AVATAR_COLORS }, (_, i) => i + 1);
 
   let picking = $state<HTMLInputElement>();
   let picture = $state<File | null>(null);
   let cropping = $state(false);
   let pictureError = $state<string | null>(null);
+
+  let colorError = $state<string | null>(null);
 
   let displayName = $state(session.user?.displayName ?? "");
   let nameResult = $state<{ ok: boolean; message: string } | null>(null);
@@ -45,6 +50,15 @@
       await removeAvatar();
     } catch (e) {
       pictureError = errorMessage(e);
+    }
+  }
+
+  async function chooseColor(color: number) {
+    colorError = null;
+    try {
+      await setAvatarColor(color);
+    } catch (e) {
+      colorError = errorMessage(e);
     }
   }
 
@@ -113,6 +127,26 @@
     {#if session.user.isAdmin}
       <p class="hint">Admins can invite friends to this server.</p>
     {/if}
+  </section>
+
+  <section>
+    <span class="label" id="color-label">Color</span>
+    <div class="swatches" role="radiogroup" aria-labelledby="color-label">
+      {#each colors as color (color)}
+        <label class="swatch" style:background="var(--avatar-{color})" title={colorNames[color - 1]}>
+          <input
+            type="radio"
+            name="avatar-color"
+            aria-label={colorNames[color - 1]}
+            checked={session.user.avatarColor === color}
+            onchange={() => chooseColor(color)}
+          />
+        </label>
+      {/each}
+    </div>
+    <p class="hint" class:error={!!colorError} role={colorError ? "alert" : undefined}>
+      {colorError ?? (session.user.avatarId ? "Shown behind your initial when you remove your picture." : "Shown behind your initial.")}
+    </p>
   </section>
 
   <form onsubmit={saveName}>
@@ -242,6 +276,36 @@
     font-size: var(--font-size-sm);
     line-height: var(--line-height-md);
     font-weight: 500;
+  }
+
+  .swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
+
+  .swatch {
+    position: relative;
+    width: var(--control);
+    height: var(--control);
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .swatch input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .swatch:has(input:checked) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .swatch:has(input:focus-visible) {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
   }
 
   form {
