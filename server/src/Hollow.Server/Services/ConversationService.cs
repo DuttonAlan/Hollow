@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Hollow.Server.Services;
 
 /// <summary>
-/// Listing conversations, opening direct ones and marking them as read. Conversations the caller is not a member of
-/// count as not found, so their existence isn't revealed.
+/// Listing conversations, opening direct ones, marking them as read and muting them. Conversations the caller is not
+/// a member of count as not found, so their existence isn't revealed.
 /// </summary>
 public sealed class ConversationService(HollowDbContext db, ConnectionRegistry gateway)
 {
@@ -84,6 +84,25 @@ public sealed class ConversationService(HollowDbContext db, ConnectionRegistry g
         if (newest is { } messageId && await db.AdvanceReadPositionAsync(id, userId, messageId, ct))
         {
             // The user's other devices clear their badge too.
+            await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, id, [userId]);
+        }
+    }
+
+    /// <summary>
+    /// Turns notifications for the conversation off or on again, for this member only.
+    /// </summary>
+    public async Task SetMutedAsync(Guid id, Guid userId, MuteRequest request, CancellationToken ct)
+    {
+        if (!await db.IsMemberAsync(id, userId, ct))
+        {
+            throw new NotFoundException();
+        }
+
+        var changed = await db.ConversationMembers
+            .Where(m => m.ConversationId == id && m.UserId == userId && m.IsMuted != request.Muted)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsMuted, request.Muted), ct);
+        if (changed > 0)
+        {
             await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, id, [userId]);
         }
     }

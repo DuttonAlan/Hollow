@@ -1,8 +1,17 @@
 // The call this client is in: the connection to its LiveKit room, the microphone, and who is speaking or muted.
-import { DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteTrack } from "livekit-client";
-import { errorMessage } from "#lib/api.ts";
+import {
+  ConnectionState,
+  DisconnectReason,
+  Room,
+  RoomEvent,
+  Track,
+  type Participant,
+  type RemoteTrack,
+} from "livekit-client";
+import { ApiError, errorMessage } from "#lib/api.ts";
 import { canChooseSpeaker, findAudioDevice, type AudioDeviceKind } from "#lib/audioDevices.ts";
 import { calls } from "#lib/calls.svelte.ts";
+import { gateway } from "#lib/gateway.svelte.ts";
 import { screens } from "#lib/screens.svelte.ts";
 import { session } from "#lib/session.svelte.ts";
 import { saveSettings, settings, type AudioDevice } from "#lib/settings.svelte.ts";
@@ -17,6 +26,10 @@ export interface VoiceParticipant {
 }
 
 const LATENCY_INTERVAL_MS = 5_000;
+
+/** How long to try to get back into a call after LiveKit's own reconnecting gave up. */
+const REJOIN_TIMEOUT_MS = 60_000;
+const REJOIN_DELAYS_MS = [500, 2_000, 5_000];
 
 class Voice {
   status: VoiceStatus = $state("idle");
@@ -53,55 +66,117 @@ class Voice {
     this.failure = null;
 
     try {
-      const { url, token } = await session.api<CallToken>(`/conversations/${conversationId}/call/token`, { method: "POST" });
-      const microphone = await findAudioDevice("audioinput", settings.microphone);
-      const speaker = canChooseSpeaker ? await findAudioDevice("audiooutput", settings.speaker) : undefined;
-      if (attempt !== this.#attempt) return;
-
-      const room = new Room({
-        audioCaptureDefaults: microphone ? { deviceId: microphone } : undefined,
-        audioOutput: speaker ? { deviceId: speaker } : undefined,
-        // Screens are sent and received no larger than they are shown, and not at all while nobody watches.
-        adaptiveStream: { pixelDensity: "screen" },
-        dynacast: true,
-      });
-      this.#room = room;
-      this.#listen(room);
-      // `screens` subscribes to the microphones and to the screen being watched.
-      await room.connect(url, token, { autoSubscribe: false });
-      if (attempt !== this.#attempt) return;
-
-      this.status = "connected";
-      this.#refresh(room);
-      this.#latencyTimer = setInterval(() => (this.latencyMs = room.engine.client.rtt || null), LATENCY_INTERVAL_MS);
-      await this.#applyMicrophone(room);
-      // Device names may only be known now that the microphone is in use.
-      if (!microphone && settings.microphone) await this.#applyDevice("audioinput", settings.microphone);
-      if (!speaker && settings.speaker) await this.#applyDevice("audiooutput", settings.speaker);
+      await this.#connect(conversationId, attempt);
     } catch (e) {
       if (attempt === this.#attempt) this.#fail(`Couldn't join the call: ${errorMessage(e)}`);
     }
   }
 
-  leave() {
-    this.#attempt++;
+  /** Throws if the call can't be joined. Stops quietly once another join or a leave has overtaken this one. */
+  async #connect(conversationId: string, attempt: number) {
+    const { url, token } = await session.api<CallToken>(`/conversations/${conversationId}/call/token`, { method: "POST" });
+    const microphone = await findAudioDevice("audioinput", settings.microphone);
+    const speaker = canChooseSpeaker ? await findAudioDevice("audiooutput", settings.speaker) : undefined;
+    if (attempt !== this.#attempt) return;
+
+    const room = new Room({
+      audioCaptureDefaults: microphone ? { deviceId: microphone } : undefined,
+      audioOutput: speaker ? { deviceId: speaker } : undefined,
+      // Screens are sent and received no larger than they are shown, and not at all while nobody watches.
+      adaptiveStream: { pixelDensity: "screen" },
+      dynacast: true,
+    });
+    this.#room = room;
+    this.#listen(room);
+    // `screens` subscribes to the microphones and to the screen being watched.
+    await room.connect(url, token, { autoSubscribe: false });
+    if (attempt !== this.#attempt) return;
+    if (room.state === ConnectionState.Disconnected) throw new Error("The connection was lost.");
+    // Registered only now, as errors while connecting are thrown.
+    room.on(RoomEvent.Disconnected, (reason) => {
+      if (room === this.#room) this.#onDisconnected(reason);
+    });
+
+    this.status = "connected";
+    this.#refresh(room);
+    this.#latencyTimer = setInterval(() => (this.latencyMs = room.engine.client.rtt || null), LATENCY_INTERVAL_MS);
+    await this.#applyMicrophone(room);
+    // Device names may only be known now that the microphone is in use.
+    if (!microphone && settings.microphone) await this.#applyDevice("audioinput", settings.microphone);
+    if (!speaker && settings.speaker) await this.#applyDevice("audiooutput", settings.speaker);
+  }
+
+  #onDisconnected(reason?: DisconnectReason) {
+    switch (reason) {
+      case DisconnectReason.DUPLICATE_IDENTITY:
+        return this.#fail("You joined this call on another device.");
+      case DisconnectReason.PARTICIPANT_REMOVED:
+        return this.#fail("You were removed from the call.");
+      default:
+        void this.#rejoin();
+    }
+  }
+
+  /** Joins the call again with a new connection, after the old one was lost for good. Keeps the microphone muted if it was. */
+  async #rejoin() {
+    const conversationId = this.conversationId;
+    if (!conversationId) return;
+    const attempt = ++this.#attempt;
+    const wasSharing = screens.sharing;
+    const giveUpAt = Date.now() + REJOIN_TIMEOUT_MS;
+    this.status = "reconnecting";
+    this.#dropRoom();
+
+    for (let i = 0; ; i++) {
+      await sleep(REJOIN_DELAYS_MS[Math.min(i, REJOIN_DELAYS_MS.length - 1)]);
+      if (attempt !== this.#attempt) return;
+      // Joining now would start a new call and ring for everyone.
+      if (gateway.status === "connected" && !calls.get(conversationId)) {
+        return this.#fail("The call ended while you were disconnected.");
+      }
+      try {
+        await this.#connect(conversationId, attempt);
+        // Capturing a screen again needs a click.
+        if (wasSharing && attempt === this.#attempt) screens.error = "The connection was lost, so you no longer share your screen.";
+        return;
+      } catch (e) {
+        if (attempt !== this.#attempt) return;
+        console.warn("[voice] could not rejoin", e);
+        this.#dropRoom();
+        // No longer a member, or signed out.
+        const refused = e instanceof ApiError && e.status < 500 && e.status !== 429;
+        if (refused || Date.now() > giveUpAt) return this.#fail("The connection to the call was lost.");
+      }
+    }
+  }
+
+  #dropRoom() {
     const room = this.#room;
     this.#room = null;
     screens.reset();
     clearInterval(this.#latencyTimer);
+    this.latencyMs = null;
+    void room?.disconnect();
+  }
+
+  leave() {
+    this.#attempt++;
+    this.#dropRoom();
     this.status = "idle";
     this.conversationId = null;
     this.participants = [];
     this.muted = false;
     this.deviceError = null;
-    this.latencyMs = null;
-    void room?.disconnect();
   }
 
   toggleMute() {
     if (!this.conversationId) return;
     this.muted = !this.muted;
-    if (this.#room && this.status !== "connecting") void this.#applyMicrophone(this.#room);
+    // While joining, this happens once connected.
+    const state = this.#room?.state;
+    if (this.#room && state !== ConnectionState.Connecting && state !== ConnectionState.Disconnected) {
+      void this.#applyMicrophone(this.#room);
+    }
   }
 
   /** Saves the choice and switches at once when in a call. Null follows the system's default. */
@@ -194,10 +269,6 @@ class Voice {
       this.status = "connected";
       this.#refresh(room);
     });
-    room.on(RoomEvent.Disconnected, (reason) => {
-      // While connecting, `join` reports the error.
-      if (room === this.#room && this.status !== "connecting") this.#fail(disconnectMessage(reason));
-    });
   }
 
   #refresh(room: Room) {
@@ -222,15 +293,6 @@ class Voice {
   }
 }
 
-function disconnectMessage(reason?: DisconnectReason): string {
-  switch (reason) {
-    case DisconnectReason.DUPLICATE_IDENTITY:
-      return "You joined this call on another device.";
-    case DisconnectReason.PARTICIPANT_REMOVED:
-      return "You were removed from the call.";
-    default:
-      return "The connection to the call was lost.";
-  }
-}
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const voice = new Voice();

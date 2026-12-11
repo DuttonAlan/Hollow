@@ -20,6 +20,11 @@ public sealed class GatewayOptions
     public int KeepAliveTimeoutSeconds { get; set; } = 20;
 
     /// <summary>
+    /// How long after their last connection closed a user still counts as online. Covers reconnecting.
+    /// </summary>
+    public int OfflineDelaySeconds { get; set; } = 10;
+
+    /// <summary>
     /// Largest accepted incoming frame (after reassembly).
     /// </summary>
     public int MaxMessageBytes { get; set; } = 64 * 1024;

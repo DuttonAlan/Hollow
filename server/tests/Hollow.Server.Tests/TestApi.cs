@@ -46,6 +46,9 @@ public static class TestApi
     public static Task<HttpResponseMessage> MarkReadAsync(this TestUser user, Guid conversationId, Guid messageId) =>
         user.Client.PostAsJsonAsync($"/conversations/{conversationId}/read", new MarkReadRequest(messageId));
 
+    public static Task<HttpResponseMessage> SetMutedAsync(this TestUser user, Guid conversationId, bool muted) =>
+        user.Client.PostAsJsonAsync($"/conversations/{conversationId}/mute", new MuteRequest(muted));
+
     public static Task<HttpResponseMessage> AddMembersAsync(this TestUser user, Guid conversationId, params Guid[] memberIds) =>
         user.Client.PostAsJsonAsync($"/conversations/{conversationId}/members", new AddMembersRequest(memberIds));
 

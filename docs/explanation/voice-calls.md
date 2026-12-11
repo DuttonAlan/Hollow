@@ -22,7 +22,15 @@ Tokens are only given to members and work for two minutes. Someone can still be 
 
 Ringing happens in the client. It starts with the `call.started` event and stops after 30 seconds, or when the user answers on any device. Declining only silences the device it happens on; the call goes on, and the user can still join it from the conversation.
 
-Calls that were already running when the client connected don't ring, since they may have started long ago.
+Calls that were already running when the client connected don't ring, since they may have started long ago. Calls in muted conversations don't ring either.
+
+## Losing the connection
+
+LiveKit's client repairs short interruptions by itself and gives up after about 40 seconds. Hollow's client then gets a new token and joins again, for up to another minute. The microphone stays muted if it was. A shared screen isn't shared again, because the webview only allows capturing one after a click.
+
+Joining an empty room starts a new call, which would ring for everyone. So the client only rejoins while the server still lists the call, and otherwise reports that it ended.
+
+Being removed from the call, or joining it on another device, also ends the connection. The client doesn't rejoin then.
 
 ## Speakers on macOS
 

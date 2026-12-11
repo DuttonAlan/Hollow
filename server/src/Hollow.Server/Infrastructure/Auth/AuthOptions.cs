@@ -18,6 +18,11 @@ public sealed class AuthOptions
     public int RefreshTokenDays { get; set; } = 30;
 
     /// <summary>
+    /// How long a used refresh token works again if its successor is unused, for clients that missed the answer.
+    /// </summary>
+    public int RefreshRetrySeconds { get; set; } = 300;
+
+    /// <summary>
     /// Requests per minute and client IP to the /auth endpoints.
     /// </summary>
     public int RateLimitPerMinute { get; set; } = 30;

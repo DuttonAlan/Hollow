@@ -25,6 +25,7 @@ In environment variables, `__` separates nested keys: `Auth:SigningKey` becomes 
 | `Auth:Issuer` | `hollow` | Issuer and audience of access tokens |
 | `Auth:AccessTokenMinutes` | `15` | Access token lifetime |
 | `Auth:RefreshTokenDays` | `30` | Refresh token lifetime |
+| `Auth:RefreshRetrySeconds` | `300` | How long a used refresh token works again if its successor is unused. `0` turns this off |
 | `Auth:RateLimitPerMinute` | `30` | Requests per minute and client IP to `/auth/*` |
 
 ### Attachments
@@ -63,6 +64,7 @@ webhook:
 | `Gateway:HeartbeatIntervalSeconds` | `30` | How often clients send `ping`; sent to them in `hello` |
 | `Gateway:KeepAliveIntervalSeconds` | `20` | Interval of WebSocket ping frames from the server |
 | `Gateway:KeepAliveTimeoutSeconds` | `20` | Time to wait for a pong frame before closing the connection |
+| `Gateway:OfflineDelaySeconds` | `10` | How long a user still counts as online after their last connection closed |
 | `Gateway:MaxMessageBytes` | `65536` | Largest accepted incoming frame |
 
 ### CORS

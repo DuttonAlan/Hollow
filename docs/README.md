@@ -24,6 +24,7 @@ Why Hollow works the way it does.
 - [Sessions and tokens](explanation/sessions-and-tokens.md)
 - [Time-ordered IDs](explanation/time-ordered-ids.md)
 - [Files and images](explanation/files-and-images.md)
+- [Connection, presence and notifications](explanation/connection-and-presence.md)
 - [Voice calls](explanation/voice-calls.md)
 - [Screen sharing](explanation/screen-sharing.md)
 

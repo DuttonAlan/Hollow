@@ -1,0 +1,33 @@
+# Connection, presence and notifications
+
+Each client keeps one WebSocket open to the server, the gateway. New messages, presence and notifications all depend on it.
+
+## Noticing a lost connection
+
+A connection can die without either side being told, for example when a laptop sleeps or changes networks. The client therefore sends a `ping` regularly, and gives the connection up if no answer comes within 10 seconds. It also checks right away when its window gets the focus or the system reports that the network is back.
+
+It then reconnects after 1, 2, 5, 10 and finally every 30 seconds. The delays vary a little at random, so that clients don't all return in the same moment after a server restart. The counter only starts over once the server has sent `ready`, so a server that accepts connections but can't serve them isn't flooded.
+
+## Catching up
+
+The server doesn't keep events for clients that are away. After reconnecting, the client gets its conversations with their unread counts in `ready`, and loads the messages of the conversations it had open again. That finds edits and deletions as well as new messages, which a list of "messages since" would not.
+
+## Who counts as online
+
+A user is online while any of their devices has a gateway connection. There is nothing to set, and being idle doesn't matter.
+
+Going offline is announced 10 seconds late. Most lost connections are back within that time, and without the delay people would appear to leave and return each time.
+
+Presence is visible to everyone on the server, not only to people who share a conversation. Hollow's servers are invite-only and meant for people who know each other, and everyone can already find everyone else by username.
+
+Presence is only kept in memory: after a restart, the server learns it from the clients that reconnect.
+
+## When notifications appear
+
+The client shows them, not the server, so they need Hollow to be running. They appear while its window isn't focused, for messages from others and for calls that ring. After a lost connection, each conversation with missed messages gets one notification with the latest message.
+
+Muting belongs to the user and not to the device, so the server stores it. A muted conversation doesn't notify or ring, but keeps its unread count and shows running calls.
+
+On macOS, webviews are suspended when their window has been hidden for a while. Hollow turns this off for its window, or the gateway would disconnect and notifications would stop.
+
+Clicking a notification opens its conversation. Windows only reports clicks while the notification is on screen, not from the notification center.

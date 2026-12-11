@@ -5,6 +5,8 @@
   import { chat } from "#lib/chat.svelte.ts";
   import { clearThumbnails } from "#lib/media.ts";
   import { uploads } from "#lib/uploads.svelte.ts";
+  import { notifications } from "#lib/notifications.ts";
+  import { presence } from "#lib/presence.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { gatewayUrl, settings } from "#lib/settings.svelte.ts";
@@ -21,6 +23,8 @@
       voice.leave();
       calls.reset();
       chat.reset();
+      presence.reset();
+      notifications.reset();
       uploads.reset();
       clearThumbnails();
     };

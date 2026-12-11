@@ -7,6 +7,12 @@
   ],
   "permissions": [
     "core:default",
+    "core:window:allow-set-focus",
+    "core:window:allow-unminimize",
+    "notification:allow-notify",
+    "notification:allow-is-permission-granted",
+    "notification:allow-register-listener",
+    "notification:allow-remove-listener",
     "opener:allow-open-url"
   ]
 }

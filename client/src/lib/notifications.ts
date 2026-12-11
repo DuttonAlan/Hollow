@@ -1,0 +1,98 @@
+// Desktop notifications for messages and calls while Hollow isn't focused. Clicking one opens its conversation.
+import { goto } from "$app/navigation";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { onAction, sendNotification } from "@tauri-apps/plugin-notification";
+// Imported before subscribing to the gateway, so names are up to date when an event gets here.
+import { chat } from "#lib/chat.svelte.ts";
+import { gateway } from "#lib/gateway.svelte.ts";
+import { renderMarkdown } from "#lib/markdown.ts";
+import { session } from "#lib/session.svelte.ts";
+import { isImage, type Conversation, type Message, type ReadyData } from "#lib/types.ts";
+
+const MAX_TEXT_LENGTH = 200;
+
+class Notifications {
+  /** The newest message by conversation, to find what arrived while disconnected. Null before the first `ready`. */
+  #newest: Map<string, string> | null = null;
+
+  constructor() {
+    gateway.on<ReadyData>("ready", ({ conversations }) => this.#onReady(conversations));
+    gateway.on<Message>("message.created", (message) => this.#onMessage(message));
+
+    if (!isTauri()) return;
+    onAction(({ notification }) => {
+      const conversationId = notification?.extra.conversationId;
+      if (typeof conversationId === "string") void open(conversationId);
+    }).catch((e: unknown) => console.warn("[notifications] clicks won't open conversations", e));
+  }
+
+  /** The text is the one the ringing call shows in the app. */
+  call(conversationId: string, text: string) {
+    const conversation = chat.get(conversationId);
+    if (conversation) this.#show(conversation, text);
+  }
+
+  reset() {
+    this.#newest = null;
+  }
+
+  /** One notification per conversation with messages that were missed, however many they are. */
+  #onReady(conversations: Conversation[]) {
+    const previous = this.#newest;
+    this.#newest = new Map(conversations.flatMap((c) => (c.lastMessage ? [[c.id, c.lastMessage.id]] : [])));
+    if (!previous) return;
+    for (const conversation of conversations) {
+      const { id, lastMessage, unreadCount } = conversation;
+      if (lastMessage && unreadCount > 0 && lastMessage.id > (previous.get(id) ?? "")) {
+        this.#showMessage(conversation, lastMessage);
+      }
+    }
+  }
+
+  #onMessage(message: Message) {
+    const newest = this.#newest?.get(message.conversationId) ?? "";
+    // `ready` covered it already.
+    if (message.id === newest) return;
+    if (message.id > newest) this.#newest?.set(message.conversationId, message.id);
+    const conversation = chat.get(message.conversationId);
+    if (conversation) this.#showMessage(conversation, message);
+  }
+
+  #showMessage(conversation: Conversation, message: Message) {
+    if (message.authorId === session.user?.id) return;
+    const text = plainText(message.content) || describeAttachments(message);
+    const author = chat.users[message.authorId]?.displayName ?? "Someone";
+    this.#show(conversation, conversation.kind === "group" ? `${author}: ${text}` : text);
+  }
+
+  #show(conversation: Conversation, text: string) {
+    if (!isTauri() || conversation.isMuted || document.hasFocus()) return;
+    const characters = [...text];
+    sendNotification({
+      title: chat.title(conversation),
+      body: characters.length > MAX_TEXT_LENGTH ? `${characters.slice(0, MAX_TEXT_LENGTH).join("")}…` : text,
+      extra: { conversationId: conversation.id },
+    });
+  }
+}
+
+function plainText(markdown: string): string {
+  return new DOMParser().parseFromString(renderMarkdown(markdown), "text/html").body.textContent.trim();
+}
+
+function describeAttachments({ attachments }: Message): string {
+  const images = attachments.every(isImage);
+  if (attachments.length === 1) return images ? "Sent an image" : "Sent a file";
+  return `Sent ${attachments.length} ${images ? "images" : "files"}`;
+}
+
+async function open(conversationId: string) {
+  const appWindow = getCurrentWindow();
+  await appWindow.unminimize();
+  await appWindow.setFocus();
+  // It may have been left, or the user signed out, since the notification appeared.
+  if (chat.get(conversationId)) await goto(`/c/${conversationId}`);
+}
+
+export const notifications = new Notifications();

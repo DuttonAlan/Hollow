@@ -1,5 +1,6 @@
 // Running calls in all conversations and which of them are ringing, kept up to date by the gateway.
 // The call this client is in is `voice`.
+import { chat } from "#lib/chat.svelte.ts";
 import { gateway } from "#lib/gateway.svelte.ts";
 import { session } from "#lib/session.svelte.ts";
 import type { Call, CallEndedData, CallParticipantData, MemberRemovedData, ReadyData } from "#lib/types.ts";
@@ -63,7 +64,7 @@ class Calls {
   #onStarted(call: Call) {
     this.#running[call.conversationId] = call;
     this.stopRinging(call.conversationId);
-    if (call.startedBy === session.user?.id || this.#isIn(call)) return;
+    if (call.startedBy === session.user?.id || this.#isIn(call) || chat.get(call.conversationId)?.isMuted) return;
     const timeout = setTimeout(() => this.stopRinging(call.conversationId), RING_TIMEOUT_MS);
     this.#ringing = [...this.#ringing, { call, timeout }];
   }

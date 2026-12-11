@@ -1,5 +1,6 @@
 <script lang="ts">
   import { errorMessage } from "#lib/api.ts";
+  import { presence } from "#lib/presence.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import type { User } from "#lib/types.ts";
   import Avatar from "./Avatar.svelte";
@@ -85,7 +86,7 @@
   {#each results as user, i (user.id)}
     <li role="option" aria-selected={i === selected}>
       <button type="button" class="row" class:selected={i === selected} {disabled} onclick={() => onpick(user)} onmouseenter={() => (selected = i)}>
-        <Avatar id={user.id} name={user.displayName} size={32} />
+        <Avatar id={user.id} name={user.displayName} size={32} online={presence.isOnline(user.id)} />
         <span class="names">
           <span class="display">{user.displayName}</span>
           <span class="username">@{user.username}</span>

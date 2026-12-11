@@ -61,6 +61,8 @@ export interface Conversation {
   lastActivityAt: string;
   /** Messages from others that the signed-in user hasn't read. */
   unreadCount: number;
+  /** The signed-in user gets no notifications for it, and its calls don't ring. */
+  isMuted: boolean;
 }
 
 export interface MessagePage {
@@ -91,6 +93,8 @@ export interface ReadyData {
   conversations: Conversation[];
   /** The running calls in these conversations. */
   calls: Call[];
+  /** Includes the signed-in user. */
+  onlineUserIds: string[];
   /** Largest file the server accepts. */
   maxAttachmentBytes: number;
 }
@@ -121,6 +125,11 @@ export interface CallParticipantData {
 export interface CallEndedData {
   id: string;
   conversationId: string;
+}
+
+export interface PresenceData {
+  userId: string;
+  isOnline: boolean;
 }
 
 export interface MemberAddedData {

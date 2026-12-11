@@ -53,7 +53,9 @@
   $effect(() => {
     const { id } = conversation;
     // Untracked, so a failed load isn't repeated by its own state changes.
-    if (!chat.threads[id]?.loaded) untrack(() => void chat.loadLatest(id));
+    untrack(() => {
+      if (!chat.threads[id]?.loaded || chat.threads[id].stale) void chat.loadLatest(id);
+    });
   });
 
   // Keep the view pinned to the newest message when it was there already, or when we just sent one.

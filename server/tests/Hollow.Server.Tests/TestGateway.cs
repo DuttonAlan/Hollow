@@ -26,7 +26,54 @@ public static class TestGateway
     public static Task SendTextAsync(this WebSocket socket, string text) =>
         socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, CancellationToken.None);
 
+    /// <summary>
+    /// The next event. Skips who comes online and goes offline, as that includes the users of other tests.
+    /// </summary>
     public static async Task<GatewayEnvelope> ReceiveAsync(this WebSocket socket)
+    {
+        while (true)
+        {
+            var envelope = await socket.ReceiveAnyAsync();
+            if (envelope.Type != GatewayEvents.PresenceUpdated)
+            {
+                return envelope;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The next change of the user's presence, skipping all other events.
+    /// </summary>
+    public static async Task<bool> ReceivePresenceAsync(this WebSocket socket, TestUser user)
+    {
+        while (true)
+        {
+            var envelope = await socket.ReceiveAnyAsync();
+            if (envelope.Type == GatewayEvents.PresenceUpdated
+                && envelope.DataAs<PresenceData>() is { } presence && presence.UserId == user.Id)
+            {
+                return presence.IsOnline;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks that no change of the user's presence is waiting.
+    /// </summary>
+    public static async Task ExpectNoPresenceAsync(this WebSocket socket, TestUser user)
+    {
+        await socket.SendTextAsync("""{"type":"ping"}""");
+        GatewayEnvelope envelope;
+        while ((envelope = await socket.ReceiveAnyAsync()).Type != GatewayEvents.Pong)
+        {
+            Assert.NotEqual(user.Id, envelope.DataAs<PresenceData>()?.UserId);
+        }
+    }
+
+    public static Task CloseAsync(this WebSocket socket) =>
+        socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+
+    private static async Task<GatewayEnvelope> ReceiveAnyAsync(this WebSocket socket)
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var buffer = new byte[64 * 1024];

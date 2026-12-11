@@ -17,6 +17,7 @@ namespace Hollow.Server.Infrastructure.Gateway;
 public sealed partial class GatewayHandler(
     ConnectionRegistry registry,
     CallRegistry calls,
+    PresenceTracker presence,
     IServiceScopeFactory scopes,
     IOptions<GatewayOptions> options,
     IOptions<AttachmentOptions> attachmentOptions,
@@ -51,6 +52,7 @@ public sealed partial class GatewayHandler(
         finally
         {
             registry.Remove(connection);
+            presence.Disconnected(userId);
             LogDisconnected(logger, connection.Id, socket.CloseStatus);
         }
     }
@@ -66,11 +68,14 @@ public sealed partial class GatewayHandler(
             return null;
         }
 
+        presence.Connected(userId);
+
         var conversations = await db.ListForUserAsync(userId, ct);
         return new ReadyData(
             CurrentUserDto.From(user),
             conversations,
             [.. conversations.Select(c => calls.Find(c.Id)).OfType<CallDto>()],
+            presence.OnlineUserIds,
             attachmentOptions.Value.MaxFileBytes);
     }
 

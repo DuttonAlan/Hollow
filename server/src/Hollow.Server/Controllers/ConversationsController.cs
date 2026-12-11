@@ -31,4 +31,11 @@ public sealed class ConversationsController(ConversationService conversations) :
         await conversations.MarkReadAsync(id, User.GetUserId(), request, ct);
         return NoContent();
     }
+
+    [HttpPost("{id:guid}/mute")]
+    public async Task<NoContentResult> SetMuted(Guid id, MuteRequest request, CancellationToken ct)
+    {
+        await conversations.SetMutedAsync(id, User.GetUserId(), request, ct);
+        return NoContent();
+    }
 }

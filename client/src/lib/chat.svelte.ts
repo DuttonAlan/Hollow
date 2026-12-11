@@ -26,6 +26,8 @@ export interface Thread {
   hasMore: boolean;
   loaded: boolean;
   loading: boolean;
+  /** Messages, edits or deletions may have been missed since it was loaded. */
+  stale: boolean;
   error: string | null;
 }
 
@@ -142,6 +144,21 @@ class Chat {
       .catch((e: unknown) => console.warn("[chat] could not mark as read", e));
   }
 
+  /** Turns notifications for the conversation off or on, here at once and then on the user's other devices. */
+  async setMuted(conversationId: string, muted: boolean) {
+    const apply = (isMuted: boolean) => {
+      const conversation = this.get(conversationId);
+      if (conversation) conversation.isMuted = isMuted;
+    };
+    apply(muted);
+    try {
+      await session.api(`/conversations/${conversationId}/mute`, { method: "POST", body: { muted } });
+    } catch (e) {
+      console.warn("[chat] could not change notifications", e);
+      apply(!muted);
+    }
+  }
+
   async editMessage(messageId: string, content: string) {
     this.#onMessageUpdated(await session.api<Message>(`/messages/${messageId}`, { method: "PATCH", body: { content } }));
   }
@@ -160,6 +177,7 @@ class Chat {
     const thread = this.#thread(conversationId);
     if (thread.loading) return;
     thread.loading = true;
+    thread.stale = false;
     thread.error = null;
     try {
       const known = new Set(thread.messages.filter((m) => !m.status).map((m) => m.id));
@@ -184,9 +202,11 @@ class Chat {
       thread.loaded = true;
     } catch (e) {
       thread.error = errorMessage(e);
-    } finally {
-      thread.loading = false;
     }
+    thread.loading = false;
+    // The gateway reconnected while this was loading.
+    if (thread.stale) void this.loadLatest(conversationId);
+    else thread.stale = !!thread.error;
   }
 
   async loadOlder(conversationId: string) {
@@ -202,6 +222,7 @@ class Chat {
       thread.error = errorMessage(e);
     } finally {
       thread.loading = false;
+      if (thread.stale) void this.loadLatest(conversationId);
     }
   }
 
@@ -278,8 +299,12 @@ class Chat {
     this.loaded = true;
     // Catch up on anything missed while disconnected.
     for (const [id, thread] of Object.entries(this.threads)) {
-      if (!this.get(id)) delete this.threads[id];
-      else if (thread.loaded) void this.loadLatest(id);
+      if (!this.get(id)) {
+        delete this.threads[id];
+        continue;
+      }
+      thread.stale = true;
+      void this.loadLatest(id);
     }
   }
 
@@ -344,9 +369,10 @@ class Chat {
     const conversation = this.get(message.conversationId);
     if (!conversation) {
       // Not known yet (e.g. created while this client was reconnecting).
-      void session.api<Conversation[]>("/conversations").then((list) => {
-        this.#setConversations(list);
-      });
+      session
+        .api<Conversation[]>("/conversations")
+        .then((list) => this.#setConversations(list))
+        .catch((e: unknown) => console.warn("[chat] could not load conversations", e));
     } else {
       const isNewest = !conversation.lastMessage || message.id > conversation.lastMessage.id;
       if (message.authorId !== session.user?.id) {
@@ -388,7 +414,7 @@ class Chat {
 
   #thread(conversationId: string): Thread {
     // Read it back after adding it: only the copy in the state is reactive, not the object literal.
-    this.threads[conversationId] ??= { messages: [], hasMore: false, loaded: false, loading: false, error: null };
+    this.threads[conversationId] ??= { messages: [], hasMore: false, loaded: false, loading: false, stale: false, error: null };
     return this.threads[conversationId];
   }
 
