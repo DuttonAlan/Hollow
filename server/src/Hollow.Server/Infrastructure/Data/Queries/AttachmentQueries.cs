@@ -1,4 +1,3 @@
-using Hollow.Server.Contracts;
 using Hollow.Server.Infrastructure.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,13 +15,6 @@ public static class AttachmentQueries
                 ? a.UploaderId == userId
                 : a.Message!.Conversation.Members.Any(m => m.UserId == userId)))
             .FirstOrDefaultAsync(ct);
-
-    public static Task<List<AttachmentDto>> AttachmentsOfAsync(this HollowDbContext db, Guid messageId, CancellationToken ct) =>
-        db.Attachments.AsNoTracking()
-            .Where(a => a.MessageId == messageId)
-            .OrderBy(a => a.Position)
-            .Select(a => new AttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Width, a.Height))
-            .ToListAsync(ct);
 
     /// <summary>
     /// Makes the user's unsent uploads part of the message, in the given order. Returns false if one of them

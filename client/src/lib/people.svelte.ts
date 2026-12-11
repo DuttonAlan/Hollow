@@ -30,6 +30,12 @@ class People {
     return this.#users[userId];
   }
 
+  /** Usernames are lower-case and never change. */
+  byUsername(username: string): User | undefined {
+    const name = username.toLowerCase();
+    return Object.values(this.#users).find((u) => u.username === name);
+  }
+
   /** "You" for the signed-in user. */
   name(userId: string): string {
     if (userId === session.user?.id) return "You";

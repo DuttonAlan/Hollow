@@ -61,11 +61,30 @@ export interface Message {
   /** May be empty if there are attachments. */
   content: string;
   attachments: Attachment[];
+  /** The message this one answers, or null if it answers none or that message was deleted. */
+  replyTo: Reply | null;
+  /** In the order they were added. */
+  reactions: Reaction[];
   createdAt: string;
   /** Time of the latest edit, or null if it was never edited. */
   editedAt: string | null;
   /** Set by the sender's client; echoed back so it can match its optimistic copy. */
   nonce?: string | null;
+}
+
+/** The message a reply answers, as the reply quotes it. */
+export interface Reply {
+  id: string;
+  authorId: string;
+  /** Only the start of longer text. */
+  content: string;
+  attachmentCount: number;
+}
+
+/** One user's emoji on a message. */
+export interface Reaction {
+  userId: string;
+  emoji: string;
 }
 
 export interface Conversation {
@@ -178,4 +197,16 @@ export interface MemberRemovedData {
 export interface MessageDeletedData {
   conversationId: string;
   id: string;
+}
+
+export interface ReactionData {
+  conversationId: string;
+  messageId: string;
+  userId: string;
+  emoji: string;
+}
+
+export interface TypingData {
+  conversationId: string;
+  userId: string;
 }

@@ -15,6 +15,12 @@ public class Message
 
     public required string Content { get; set; }
 
+    /// <summary>
+    /// The message this one answers, in the same conversation. Null if it answers none or that message was deleted.
+    /// </summary>
+    public Guid? ReplyToId { get; init; }
+    public Message? ReplyTo { get; init; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
     /// <summary>
@@ -23,4 +29,6 @@ public class Message
     public DateTimeOffset? EditedAt { get; set; }
 
     public ICollection<Attachment> Attachments { get; } = [];
+
+    public ICollection<Reaction> Reactions { get; } = [];
 }

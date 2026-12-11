@@ -35,6 +35,9 @@ public static class GatewayEvents
     public const string MessageCreated = "message.created";
     public const string MessageUpdated = "message.updated";
     public const string MessageDeleted = "message.deleted";
+    public const string ReactionAdded = "reaction.added";
+    public const string ReactionRemoved = "reaction.removed";
+    public const string TypingStarted = "typing.started";
     public const string CallStarted = "call.started";
     public const string CallParticipantJoined = "call.participant_joined";
     public const string CallParticipantLeft = "call.participant_left";
@@ -49,6 +52,7 @@ public static class GatewayEvents
 
     // Client → server
     public const string Ping = "ping";
+    public const string TypingStart = "typing.start";
 }
 
 public sealed record HelloData(Guid ConnectionId, int HeartbeatIntervalMs);
@@ -67,6 +71,12 @@ public sealed record MemberAddedData(Guid ConversationId, UserDto Member);
 public sealed record MemberRemovedData(Guid ConversationId, Guid UserId);
 
 public sealed record MessageDeletedData(Guid ConversationId, Guid Id);
+
+public sealed record ReactionData(Guid ConversationId, Guid MessageId, Guid UserId, string Emoji);
+
+public sealed record TypingStartData(Guid ConversationId);
+
+public sealed record TypingData(Guid ConversationId, Guid UserId);
 
 public sealed record CallParticipantData(Guid UserId, CallDto Call);
 

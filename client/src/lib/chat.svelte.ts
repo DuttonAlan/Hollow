@@ -11,7 +11,9 @@ import type {
   Message,
   MessageDeletedData,
   MessagePage,
+  ReactionData,
   ReadyData,
+  Reply,
   User,
 } from "#lib/types.ts";
 
@@ -32,6 +34,8 @@ export interface Thread {
 }
 
 const PAGE_SIZE = 50;
+/** As much of a message as the server quotes in a reply. */
+const REPLY_CONTENT_LENGTH = 200;
 /** How many pages to reload at most when catching up after a reconnect. */
 const MAX_CATCH_UP_PAGES = 4;
 
@@ -63,6 +67,8 @@ class Chat {
     gateway.on<Message>("message.created", (m) => this.#receive(m));
     gateway.on<Message>("message.updated", (m) => this.#onMessageUpdated(m));
     gateway.on<MessageDeletedData>("message.deleted", (data) => this.#onMessageDeleted(data));
+    gateway.on<ReactionData>("reaction.added", (data) => this.#applyReaction(data, true));
+    gateway.on<ReactionData>("reaction.removed", (data) => this.#applyReaction(data, false));
     gateway.on<User>("user.updated", (user) => this.#onUserUpdated(user));
   }
 
@@ -217,6 +223,44 @@ class Chat {
     this.#onMessageDeleted(message);
   }
 
+  hasReacted(message: Message, emoji: string): boolean {
+    return message.reactions.some((r) => r.userId === session.user?.id && r.emoji === emoji);
+  }
+
+  /** Adds the signed-in user's reaction, or removes it if it's there: here at once and then on the server. */
+  async toggleReaction(message: Message, emoji: string) {
+    const userId = session.user?.id;
+    if (!userId) return;
+    const add = !this.hasReacted(message, emoji);
+    const data = { conversationId: message.conversationId, messageId: message.id, userId, emoji };
+    this.#applyReaction(data, add);
+    try {
+      await session.api(`/messages/${message.id}/reactions/${encodeURIComponent(emoji)}`, {
+        method: add ? "PUT" : "DELETE",
+      });
+    } catch (e) {
+      console.warn("[chat] could not change the reaction", e);
+      this.#applyReaction(data, !add);
+    }
+  }
+
+  /**
+   * Loads older pages until the message is in the thread, for jumping to a message that a reply quotes. Returns
+   * false if it doesn't exist (anymore).
+   */
+  async loadUntil(conversationId: string, messageId: string): Promise<boolean> {
+    const has = () => !!this.threads[conversationId]?.messages.some((m) => m.id === messageId);
+    while (!has()) {
+      const thread = this.threads[conversationId];
+      const oldest = thread?.messages.find((m) => !m.status)?.id;
+      // IDs grow with time, so once the oldest loaded message is older, it isn't coming.
+      if (!thread?.hasMore || !oldest || oldest < messageId) break;
+      await this.loadOlder(conversationId);
+      if (thread.error || thread.messages.find((m) => !m.status)?.id === oldest) break;
+    }
+    return has();
+  }
+
   /**
    * Loads the newest page. If messages are loaded already, reloads back to the oldest of them, which also picks
    * up edits and deletions missed while disconnected. Beyond a few pages, older messages are dropped instead and
@@ -276,7 +320,7 @@ class Chat {
   }
 
   /** The attachments are uploaded already. */
-  send(conversationId: string, content: string, attachments: Attachment[] = []) {
+  send(conversationId: string, content: string, attachments: Attachment[] = [], replyTo: Message | null = null) {
     const user = session.user;
     if (!user) return;
     const nonce = crypto.randomUUID();
@@ -286,6 +330,8 @@ class Chat {
       authorId: user.id,
       content,
       attachments,
+      replyTo: replyTo && quote(replyTo),
+      reactions: [],
       createdAt: new Date().toISOString(),
       editedAt: null,
       nonce,
@@ -327,11 +373,11 @@ class Chat {
   async #post(conversationId: string, nonce: string) {
     const pending = this.#pending(conversationId, nonce);
     if (!pending) return;
-    const { content, attachments } = pending;
+    const { content, attachments, replyTo } = pending;
     try {
       const message = await session.api<Message>(`/conversations/${conversationId}/messages`, {
         method: "POST",
-        body: { content, nonce, attachmentIds: attachments.map((a) => a.id) },
+        body: { content, nonce, attachmentIds: attachments.map((a) => a.id), replyToId: replyTo?.id },
       });
       this.#receive(message);
     } catch (e) {
@@ -413,6 +459,7 @@ class Chat {
     for (const message of copies) {
       if (message?.id === id) Object.assign(message, { content, editedAt });
     }
+    for (const reply of this.#repliesTo(conversationId, id)) reply.replyTo!.content = quotedText(content);
   }
 
   /** Only the thread changes here: the server sends the conversation's new last message and unread count right after. */
@@ -420,6 +467,20 @@ class Chat {
     this.#deleted.add(id);
     const thread = this.threads[conversationId];
     if (thread) thread.messages = thread.messages.filter((m) => m.id !== id);
+    for (const reply of this.#repliesTo(conversationId, id)) reply.replyTo = null;
+  }
+
+  #repliesTo(conversationId: string, id: string): ChatMessage[] {
+    return this.threads[conversationId]?.messages.filter((m) => m.replyTo?.id === id) ?? [];
+  }
+
+  /** Adding one that is there or removing one that isn't changes nothing, so echoes of the user's own are harmless. */
+  #applyReaction({ conversationId, messageId, userId, emoji }: ReactionData, added: boolean) {
+    const message = this.threads[conversationId]?.messages.find((m) => m.id === messageId);
+    if (!message) return;
+    const i = message.reactions.findIndex((r) => r.userId === userId && r.emoji === emoji);
+    if (added && i < 0) message.reactions.push({ userId, emoji });
+    else if (!added && i >= 0) message.reactions.splice(i, 1);
   }
 
   #receive(message: Message) {
@@ -503,3 +564,17 @@ class Chat {
 }
 
 export const chat = new Chat();
+
+function quote(message: Message): Reply {
+  return {
+    id: message.id,
+    authorId: message.authorId,
+    content: quotedText(message.content),
+    attachmentCount: message.attachments.length,
+  };
+}
+
+/** Cut by code points, as the server does, so an emoji is never split. */
+function quotedText(content: string): string {
+  return [...content].slice(0, REPLY_CONTENT_LENGTH).join("");
+}

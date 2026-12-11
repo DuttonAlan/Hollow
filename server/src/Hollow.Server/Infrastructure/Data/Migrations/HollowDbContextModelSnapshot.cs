@@ -253,11 +253,18 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("edited_at");
 
+                    b.Property<Guid?>("ReplyToId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reply_to_id");
+
                     b.HasKey("Id")
                         .HasName("pk_messages");
 
                     b.HasIndex("AuthorId")
                         .HasDatabaseName("ix_messages_author_id");
+
+                    b.HasIndex("ReplyToId")
+                        .HasDatabaseName("ix_messages_reply_to_id");
 
                     b.HasIndex("ConversationId", "Id")
                         .HasDatabaseName("ix_messages_conversation_id_id");
@@ -286,6 +293,34 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasDatabaseName("ix_pinned_users_pinned_user_id");
 
                     b.ToTable("pinned_users", (string)null);
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Reaction", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Emoji")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("emoji");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("MessageId", "UserId", "Emoji")
+                        .HasName("pk_reactions");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_reactions_user_id");
+
+                    b.ToTable("reactions", (string)null);
                 });
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.RefreshToken", b =>
@@ -503,9 +538,17 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_messages_conversations_conversation_id");
 
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.Message", "ReplyTo")
+                        .WithMany()
+                        .HasForeignKey("ReplyToId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_messages_messages_reply_to_id");
+
                     b.Navigation("Author");
 
                     b.Navigation("Conversation");
+
+                    b.Navigation("ReplyTo");
                 });
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.PinnedUser", b =>
@@ -525,6 +568,27 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasConstraintName("fk_pinned_users_users_user_id");
 
                     b.Navigation("Pinned");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Reaction", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.Message", "Message")
+                        .WithMany("Reactions")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reactions_messages_message_id");
+
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reactions_users_user_id");
+
+                    b.Navigation("Message");
 
                     b.Navigation("User");
                 });
@@ -551,6 +615,8 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Message", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("Reactions");
                 });
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.User", b =>

@@ -38,7 +38,7 @@ The client shows them, not the server, so they need Hollow to be running. They a
 
 **Do not disturb** silences everything on all of the user's devices: no notifications, and calls don't ring, not even in the app. Messages still arrive and count as unread, and running calls still show, so nothing is missed by looking.
 
-Muting belongs to the user and not to the device, so the server stores it. A muted conversation doesn't notify or ring, but keeps its unread count and shows running calls.
+Muting belongs to the user and not to the device, so the server stores it. A muted conversation doesn't ring or notify, but keeps its unread count and shows running calls. A message that mentions the user still notifies: muting quiets a busy group, and a mention is someone asking for that user in particular. Do not disturb silences mentions too.
 
 Removing a conversation from the list with its × works the same way: the server stores it per member, so it disappears on all of the user's devices, and nothing is deleted. The next message in it brings it back for everyone who removed it, and so does opening it, from search, Home or a notification.
 
