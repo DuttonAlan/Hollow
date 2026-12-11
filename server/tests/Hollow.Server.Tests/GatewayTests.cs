@@ -57,6 +57,8 @@ public sealed class GatewayTests(HollowFactory factory) : IClassFixture<HollowFa
     [InlineData("not json", "invalid_envelope")]
     [InlineData("""{"data":{}}""", "invalid_envelope")]
     [InlineData("""{"type":"nope"}""", "unknown_type")]
+    [InlineData("""{"type":"typing.start"}""", "invalid_data")]
+    [InlineData("""{"type":"typing.start","data":{"conversationId":"nope"}}""", "invalid_data")]
     public async Task Bad_frames_get_an_error_and_keep_the_connection_open(string frame, string expectedCode)
     {
         using var alice = await factory.CreateUserAsync();

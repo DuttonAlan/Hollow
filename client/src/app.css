@@ -19,6 +19,8 @@
   --line-height-lg: 32px;
   --font-size-xl: 24px; /* dialog headings */
   --line-height-xl: 32px;
+  --font-size-emoji: 40px; /* messages of only a few emoji */
+  --line-height-emoji: 48px;
 
   /* Spacing, named by pixels. */
   --space-4: 4px;

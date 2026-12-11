@@ -104,7 +104,7 @@ A conversation:
   "ownerId": "0193…",
   "avatarId": null,
   "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice", … }],
-  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "createdAt": "…", "editedAt": null, "nonce": null },
+  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "createdAt": "…", "editedAt": null, "nonce": null },
   "lastActivityAt": "2026-12-10T18:00:00+00:00",
   "unreadCount": 2,
   "isMuted": false,
@@ -117,31 +117,36 @@ A conversation:
 - `avatarId` is the group's [picture](#profiles-and-statuses), or null. It is always null for direct conversations, which clients show with the other member's picture.
 - `lastActivityAt` is the time of the latest message, or of creation if there is none.
 - `unreadCount` is the number of messages from others after the caller's read position, so it differs per member.
-- `isMuted` is whether the caller turned notifications off for it. It also differs per member. The server sends the same events either way, and clients don't notify or ring.
+- `isMuted` is whether the caller turned notifications off for it. It also differs per member. The server sends the same events either way, and clients don't ring or notify, except for messages that mention the caller.
 - `isHidden` is whether the caller removed it from their conversation list. It differs per member, deletes nothing, and the next message in the conversation clears it for everyone.
 - `editedAt` on a message is the time of its latest edit, or null.
 - `attachments` on a message are its [files](#attachments), in the order the sender gave them.
+- `replyTo` on a message is the message it answers, as `{ id, authorId, content, attachmentCount }`, where `content` is only its first 200 characters. It is null if the message answers none, or if the answered message was deleted.
+- `reactions` on a message are `{ userId, emoji }` pairs, in the order they were added. Clients group them by emoji.
 
 | Request | Body | Response |
 |---|---|---|
 | `GET /conversations` | | 200 the caller's conversations, most recently active first |
 | `POST /conversations/direct` | `{ userId }` | 201 new conversation · 200 the existing one with that user · 400 own ID · 404 unknown user |
 | `GET /conversations/{id}/messages?before=&limit=` | | 200 `{ messages, authors, hasMore }` |
-| `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds }` | 201 the message |
+| `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds, replyToId }` | 201 the message |
 | `POST /conversations/{id}/read` | `{ messageId }` | 204 |
 | `POST /conversations/read` | | 204, marks all of the caller's conversations as read |
 | `POST /conversations/{id}/mute` | `{ muted }` | 204 |
 | `POST /conversations/{id}/hide` | `{ hidden }` | 204 |
 | `PATCH /messages/{id}` | `{ content }` | 200 the message · 403 not the author |
 | `DELETE /messages/{id}` | | 204 · 403 not the author |
+| `PUT /messages/{id}/reactions/{emoji}` | | 204 · 400 not one emoji, or too many different ones |
+| `DELETE /messages/{id}/reactions/{emoji}` | | 204, removes the caller's own |
 
 - Conversations the caller isn't a member of answer 404 on every endpoint, and so do the messages in them, even ones the caller wrote.
 - **Pagination**: `messages` holds up to `limit` (1–100, default 50) messages older than the message ID `before` (or the newest, without `before`), oldest first. To load further back, pass the first message's ID as `before` while `hasMore` is true. `authors` are the users who wrote the messages on the page, including ones who are no longer members.
-- **Sending**: `content` is trimmed and must be 1–4000 characters, or 0–4000 if there are attachments. `attachmentIds` (optional) are up to 10 files the caller uploaded and hasn't sent yet; otherwise the answer is 400 and nothing is sent. `nonce` is any string up to 64 characters that the client picks; the server doesn't store it but returns it in the response and in the `message.created` event, so the sender can match its optimistic copy whichever arrives first.
+- **Sending**: `content` is trimmed and must be 1–4000 characters, or 0–4000 if there are attachments. `attachmentIds` (optional) are up to 10 files the caller uploaded and hasn't sent yet; otherwise the answer is 400 and nothing is sent. `replyToId` (optional) is a message in the same conversation that this one answers; any other ID is answered with 400. `nonce` is any string up to 64 characters that the client picks; the server doesn't store it but returns it in the response and in the `message.created` event, so the sender can match its optimistic copy whichever arrives first.
 - **Reading**: each member has a read position per conversation. `POST …/read` moves it to `messageId`, or to the newest existing message before that one if it was deleted. It never moves back. `POST /conversations/read` moves it to the newest message in every conversation of the caller. Sending a message moves the sender's position to that message.
 - **Editing** follows the same rules for `content` as sending. Saving unchanged content doesn't count as an edit. Attachments can't be changed.
-- **Deleting** removes the message and its files for everyone and can't be undone.
-- Content is markdown, rendered by the client.
+- **Deleting** removes the message, its files and its reactions for everyone and can't be undone. Replies to it stay, with `replyTo` null.
+- **Reactions**: any member can react to any message in the conversation. `{emoji}` is one URL-encoded emoji, such as `%F0%9F%91%8D` for 👍: a single character as people see it (sequences such as flags, families, keycaps and skin tones count as one), at most 32 UTF-16 code units. A user can add several different emoji to a message, each once, and a message can have at most 20 different emoji. Adding one that is there already or removing one that isn't changes nothing and answers 204 without an event.
+- Content is markdown, rendered by the client. A **mention** is `@` and a username, such as `@alice`, at the start of the text or after a character that isn't a letter, digit, `.`, `_`, `-` or `@`. Usernames never change, so the text stays valid; clients show known users by their display name. The server treats mentions as plain text.
 
 ### Attachments
 
@@ -294,7 +299,7 @@ Someone left a group or was removed. Sent to the remaining members and to that u
 A message was sent in one of the user's conversations, by anyone including the user. `data` is the message, with the sender's `nonce`. Sent to every member's connections, so the sender's other devices see it too.
 
 ```json
-{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
+{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
 ```
 
 #### `message.updated`
@@ -307,6 +312,22 @@ A message was deleted. Sent to every member's connections, followed by `conversa
 
 ```json
 { "type": "message.deleted", "data": { "conversationId": "0193…", "id": "0193…" } }
+```
+
+#### `reaction.added`, `reaction.removed`
+
+A member added or removed a reaction. Sent to every member's connections, the reacting user's too.
+
+```json
+{ "type": "reaction.added", "data": { "conversationId": "0193…", "messageId": "0193…", "userId": "0193…", "emoji": "👍" } }
+```
+
+#### `typing.started`
+
+Another member started typing or is still typing (see [`typing.start`](#typingstart)). Sent to the other members' connections, not to the typing user's own. Nothing ends it: clients show it for a few seconds after the last one, or until a message from that user arrives.
+
+```json
+{ "type": "typing.started", "data": { "conversationId": "0193…", "userId": "0193…" } }
 ```
 
 #### `call.started`
@@ -384,6 +405,7 @@ The server couldn't handle a frame. The connection stays open.
 | `invalid_envelope` | Not JSON, or no `type` |
 | `unknown_type` | `type` is not a client → server event |
 | `unsupported_frame` | Binary frame |
+| `invalid_data` | `data` is missing or doesn't have the fields the event needs |
 
 ### Client → server
 
@@ -394,3 +416,11 @@ The server couldn't handle a frame. The connection stays open.
 ```
 
 `data` is optional and echoed back in `pong`.
+
+#### `typing.start`
+
+The user is typing in a conversation. Clients send it while the text changes, at most every few seconds. The server passes it on as [`typing.started`](#typingstarted) to the other members, at most once every 2 seconds per user and conversation, and ignores it for conversations the user isn't a member of.
+
+```json
+{ "type": "typing.start", "data": { "conversationId": "0193…" } }
+```

@@ -19,6 +19,19 @@ public static class TestApi
         ReadAsync<MessageDto>(user.Client.PostAsJsonAsync(
             $"/conversations/{conversationId}/messages", new SendMessageRequest(content, null)));
 
+    public static Task<HttpResponseMessage> TryReplyAsync(this TestUser user, Guid conversationId, Guid replyToId, string content) =>
+        user.Client.PostAsJsonAsync(
+            $"/conversations/{conversationId}/messages", new SendMessageRequest(content, null, ReplyToId: replyToId));
+
+    public static Task<MessageDto> ReplyAsync(this TestUser user, Guid conversationId, Guid replyToId, string content) =>
+        ReadAsync<MessageDto>(user.TryReplyAsync(conversationId, replyToId, content));
+
+    public static Task<HttpResponseMessage> ReactAsync(this TestUser user, Guid messageId, string emoji) =>
+        user.Client.PutAsync(new Uri($"/messages/{messageId}/reactions/{Uri.EscapeDataString(emoji)}", UriKind.Relative), null);
+
+    public static Task<HttpResponseMessage> UnreactAsync(this TestUser user, Guid messageId, string emoji) =>
+        user.Client.DeleteAsync(new Uri($"/messages/{messageId}/reactions/{Uri.EscapeDataString(emoji)}", UriKind.Relative));
+
     public static Task<HttpResponseMessage> TrySendFilesAsync(
         this TestUser user, Guid conversationId, string content, params Guid[] attachmentIds) =>
         user.Client.PostAsJsonAsync(

@@ -1,19 +1,26 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { chat, type ChatMessage } from "#lib/chat.svelte.ts";
+  import { isOnlyEmoji } from "#lib/emoji.svelte.ts";
   import { formatDay, formatFullTime, formatTime, sameDay } from "#lib/format.ts";
   import { renderMarkdown } from "#lib/markdown.ts";
+  import { mentions, resolveMention } from "#lib/mentions.ts";
+  import { people } from "#lib/people.svelte.ts";
+  import { replyPreview } from "#lib/preview.ts";
   import { profileCard } from "#lib/profileCard.svelte.ts";
+  import { replies } from "#lib/replies.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { isImage, type Conversation, type ImageAttachment } from "#lib/types.ts";
   import AttachmentImage from "./AttachmentImage.svelte";
   import Avatar from "./Avatar.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
-  import ContextMenu from "./ContextMenu.svelte";
+  import ContextMenu, { type MenuItem } from "./ContextMenu.svelte";
+  import EmojiPicker from "./EmojiPicker.svelte";
   import FileCard from "./FileCard.svelte";
   import Icon from "./Icon.svelte";
   import Lightbox from "./Lightbox.svelte";
   import MessageEditor from "./MessageEditor.svelte";
+  import Reactions from "./Reactions.svelte";
 
   let { conversation }: { conversation: Conversation } = $props();
 
@@ -21,6 +28,8 @@
   const GROUP_GAP_MS = 5 * 60_000;
   /** Start loading older messages this close to the top. */
   const LOAD_OLDER_PX = 400;
+  /** How long a message that was jumped to stays marked. */
+  const FLASH_MS = 2000;
 
   let scroller: HTMLDivElement;
   let atBottom = $state(true);
@@ -31,6 +40,10 @@
   let deleting = $state<ChatMessage | null>(null);
   let confirmingDelete = $state(false);
   let viewing = $state<ImageAttachment | null>(null);
+  /** The message to react to, and what to show the emoji next to. */
+  let reactingTo = $state<{ message: ChatMessage; anchor: DOMRect } | null>(null);
+  /** The message that was jumped to from a reply. */
+  let flashId = $state<string | null>(null);
 
   const thread = $derived(chat.threads[conversation.id]);
 
@@ -97,19 +110,77 @@
   }
 
   function authorName(authorId: string) {
-    return chat.users[authorId]?.displayName ?? "Unknown";
+    return chat.users[authorId]?.displayName ?? people.get(authorId)?.displayName ?? "Unknown";
+  }
+
+  /** Sent, and not being edited: it can be answered and reacted to. */
+  function isSettled(message: ChatMessage) {
+    return !message.status && editingId !== message.id;
   }
 
   function canChange(message: ChatMessage) {
-    return message.authorId === session.user?.id && !message.status && editingId !== message.id;
+    return message.authorId === session.user?.id && isSettled(message);
+  }
+
+  function mentionsMe(message: ChatMessage) {
+    const me = session.user;
+    return !!me && message.authorId !== me.id && mentions(message.content, me.username);
   }
 
   function oncontextmenu(e: MouseEvent, message: ChatMessage) {
-    // Other messages, selected text and links keep the system menu, e.g. for copying.
+    // Selected text and links keep the system menu, e.g. for copying.
     const onLink = e.target instanceof Element && e.target.closest("a");
-    if (!canChange(message) || onLink || !getSelection()?.isCollapsed) return;
+    if (!isSettled(message) || onLink || !getSelection()?.isCollapsed) return;
     e.preventDefault();
     menu = { message, x: e.clientX, y: e.clientY };
+  }
+
+  function menuItems(message: ChatMessage, x: number, y: number): MenuItem[] {
+    const items: MenuItem[] = [
+      { label: "Reply", icon: "reply", action: () => replies.start(message) },
+      { label: "Add reaction", icon: "emoji", action: () => (reactingTo = { message, anchor: new DOMRect(x, y) }) },
+    ];
+    if (!canChange(message)) return items;
+    return [
+      ...items,
+      { label: "Edit", icon: "edit", action: () => (editingId = message.id), separated: true },
+      {
+        label: "Delete",
+        icon: "trash",
+        action: () => {
+          deleting = message;
+          confirmingDelete = true;
+        },
+      },
+    ];
+  }
+
+  /** Picking an emoji the user reacted with already keeps it. */
+  function react(message: ChatMessage, emoji: string) {
+    if (!chat.hasReacted(message, emoji)) void chat.toggleReaction(message, emoji);
+  }
+
+  /** Scrolls to the message a reply quotes, loading older messages until it's there. */
+  async function jumpTo(messageId: string) {
+    // Loading older messages mustn't pull the view back to the newest.
+    atBottom = false;
+    const found = await chat.loadUntil(conversation.id, messageId);
+    await tick();
+    const element = found && scroller.querySelector(`[data-message-id="${messageId}"]`);
+    if (element) {
+      element.scrollIntoView({ block: "center" });
+      flashId = messageId;
+      setTimeout(() => {
+        if (flashId === messageId) flashId = null;
+      }, FLASH_MS);
+    }
+    onscroll();
+  }
+
+  /** Mentions open the person's card. */
+  function onmarkdownclick(e: MouseEvent) {
+    const mention = e.target instanceof Element ? e.target.closest<HTMLElement>(".mention") : null;
+    if (mention?.dataset.userId) profileCard.open(mention.dataset.userId, e, mention);
   }
 
   function openMenu(e: MouseEvent, message: ChatMessage) {
@@ -164,14 +235,29 @@
             <div
               class="message"
               class:sending={message.status === "sending"}
+              class:mentioned={mentionsMe(message)}
+              class:flash={flashId === message.id}
+              data-message-id={message.id}
               title={formatFullTime(message.createdAt)}
               oncontextmenu={(e) => oncontextmenu(e, message)}
             >
+              {#if message.replyTo}
+                {@const reply = message.replyTo}
+                <button class="quote" onclick={() => jumpTo(reply.id)} title="Go to the message">
+                  <Icon name="reply" size={16} />
+                  <span class="quote-author">{authorName(reply.authorId)}</span>
+                  <span class="quote-text">{replyPreview(reply)}</span>
+                </button>
+              {/if}
               {#if editingId === message.id}
                 <MessageEditor {message} onclose={() => (editingId = null)} />
               {:else}
                 {#if message.content}
-                  <div class="markdown">{@html renderMarkdown(message.content)}</div>
+                  <!-- Mentions are also reachable through the author's name and the members list. -->
+                  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                  <div class="markdown" class:jumbo={isOnlyEmoji(message.content)} onclick={onmarkdownclick}>
+                    {@html renderMarkdown(message.content, { resolveMention })}
+                  </div>
                 {/if}
                 {#if message.editedAt}
                   <span class="edited" title="Edited {formatFullTime(message.editedAt)}">edited</span>
@@ -187,14 +273,29 @@
               {#each message.attachments.filter((a) => !isImage(a)) as file (file.id)}
                 <div class="file"><FileCard {file} /></div>
               {/each}
-              {#if canChange(message)}
-                <button
-                  class="more"
-                  class:open={menu?.message.id === message.id}
-                  onclick={(e) => openMenu(e, message)}
-                  aria-label="Message options"
-                  aria-haspopup="menu"><Icon name="more" size={16} /></button
+              <Reactions {message} onadd={(anchor) => (reactingTo = { message, anchor })} />
+              {#if isSettled(message)}
+                <div
+                  class="tools"
+                  class:open={menu?.message.id === message.id || reactingTo?.message.id === message.id}
                 >
+                  <button
+                    onclick={(e) => (reactingTo = { message, anchor: e.currentTarget.getBoundingClientRect() })}
+                    aria-label="Add reaction"
+                    title="Add reaction"><Icon name="emoji" size={16} /></button
+                  >
+                  <button onclick={() => replies.start(message)} aria-label="Reply" title="Reply">
+                    <Icon name="reply" size={16} />
+                  </button>
+                  {#if canChange(message)}
+                    <button
+                      onclick={(e) => openMenu(e, message)}
+                      aria-label="Message options"
+                      title="More"
+                      aria-haspopup="menu"><Icon name="more" size={16} /></button
+                    >
+                  {/if}
+                </div>
               {/if}
               {#if message.status === "failed"}
                 <p class="failed">
@@ -213,21 +314,16 @@
 
 {#if menu}
   {@const { message, x, y } = menu}
-  <ContextMenu
-    {x}
-    {y}
-    onclose={() => (menu = null)}
-    items={[
-      { label: "Edit", icon: "edit", action: () => (editingId = message.id) },
-      {
-        label: "Delete",
-        icon: "trash",
-        action: () => {
-          deleting = message;
-          confirmingDelete = true;
-        },
-      },
-    ]}
+  <ContextMenu {x} {y} onclose={() => (menu = null)} items={menuItems(message, x, y)} />
+{/if}
+
+{#if reactingTo}
+  {@const { message, anchor } = reactingTo}
+  <EmojiPicker
+    {anchor}
+    label="Add reaction"
+    onpick={(emoji) => react(message, emoji)}
+    onclose={() => (reactingTo = null)}
   />
 {/if}
 
@@ -380,25 +476,87 @@
     line-height: var(--line-height-sm);
   }
 
-  .more {
+  .tools {
     position: absolute;
-    top: 0;
+    top: calc(-1 * var(--space-16));
     right: 0;
+    z-index: 1;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
     background: var(--surface-2);
-    color: var(--text-2);
     opacity: 0;
   }
 
-  .message:hover .more,
-  .more:focus-visible,
-  .more.open {
+  .tools button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--space-32);
+    height: var(--space-32);
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--text-2);
+  }
+
+  .tools button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  .message:hover .tools,
+  .tools:focus-within,
+  .tools.open {
     opacity: 1;
+  }
+
+  /* Marked to the edges of the group, a little past the text. */
+  .mentioned,
+  .flash {
+    margin: 0 calc(-1 * var(--space-8));
+    padding: 0 var(--space-8);
+    border-radius: 4px;
+    background: var(--accent-soft);
+  }
+
+  .mentioned {
+    box-shadow: inset 2px 0 var(--accent);
+  }
+
+  .quote {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    max-width: 100%;
+    height: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+    text-align: left;
+  }
+
+  .quote-author {
+    flex-shrink: 0;
+    font-weight: 600;
+  }
+
+  .quote-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .quote:hover .quote-text {
+    color: var(--text);
+  }
+
+  .markdown.jumbo {
+    font-size: var(--font-size-emoji);
+    line-height: var(--line-height-emoji);
   }
 
   .sending {
@@ -425,6 +583,19 @@
   }
 
   /* Rendered markdown. */
+  .markdown :global(.mention) {
+    padding: 0 2px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .markdown :global(.mention:hover) {
+    text-decoration: underline;
+  }
+
   .markdown :global(p) {
     margin: 0;
   }

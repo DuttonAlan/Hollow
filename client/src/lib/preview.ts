@@ -1,10 +1,15 @@
 // A message as one line of plain text, for notifications and lists.
 import { renderMarkdown } from "#lib/markdown.ts";
-import { isImage, type Message } from "#lib/types.ts";
+import { isImage, type Message, type Reply } from "#lib/types.ts";
 
 /** The text without markdown, or what was attached if there is none. */
 export function messagePreview(message: Message): string {
   return plainText(message.content) || describeAttachments(message);
+}
+
+/** The quoted text without markdown, or how many files the quoted message has. */
+export function replyPreview(reply: Reply): string {
+  return plainText(reply.content) || (reply.attachmentCount === 1 ? "Attachment" : `${reply.attachmentCount} attachments`);
 }
 
 function plainText(markdown: string): string {

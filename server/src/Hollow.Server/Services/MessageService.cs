@@ -21,7 +21,8 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
     public const int MaxPageSize = 100;
 
     /// <summary>
-    /// Messages before the <paramref name="before"/> message ID (or the newest), oldest first.
+    /// Messages before the <paramref name="before"/> message ID (or the newest), oldest first, with the authors of
+    /// these messages and of the ones they answer.
     /// </summary>
     public async Task<MessagePage> ListAsync(Guid conversationId, Guid userId, Guid? before, int? limit, CancellationToken ct)
     {
@@ -47,7 +48,10 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
         var hasMore = newestFirst.Count > take;
         var page = newestFirst.Take(take).Reverse().ToList();
 
-        var authorIds = page.Select(m => m.AuthorId).Distinct().ToList();
+        var authorIds = page.Select(m => m.AuthorId)
+            .Concat(page.Select(m => m.ReplyTo?.AuthorId).OfType<Guid>())
+            .Distinct()
+            .ToList();
         var authors = await db.Users.AsNoTracking()
             .Where(u => authorIds.Contains(u.Id))
             .Select(UserDto.Projection)
@@ -83,12 +87,21 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
             errors["nonce"] = [$"Use at most {MaxNonceLength} characters."];
         }
 
+        if (request.ReplyToId is { } replyToId
+            && !await db.Messages.AnyAsync(m => m.Id == replyToId && m.ConversationId == conversationId, ct))
+        {
+            errors["replyToId"] = ["This message doesn't exist."];
+        }
+
         if (errors.Count > 0)
         {
             throw new ValidationException(errors);
         }
 
-        var message = new Message { ConversationId = conversationId, AuthorId = userId, Content = content };
+        var message = new Message
+        {
+            ConversationId = conversationId, AuthorId = userId, Content = content, ReplyToId = request.ReplyToId,
+        };
 
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
@@ -111,9 +124,12 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
         }
 
         // From here on nothing is cancellable: the message is saved, so members must hear about it.
-        var attachments = attachmentIds.Count > 0 ? await db.AttachmentsOfAsync(message.Id, CancellationToken.None) : [];
-        var dto = new MessageDto(
-            message.Id, conversationId, userId, message.Content, attachments, message.CreatedAt, Nonce: request.Nonce);
+        // Loaded again for its attachments and the message it answers, which may have been deleted meanwhile.
+        var saved = await db.Messages.AsNoTracking()
+            .Where(m => m.Id == message.Id)
+            .Select(MessageDto.Projection)
+            .FirstAsync(CancellationToken.None);
+        var dto = saved with { Nonce = request.Nonce };
         var memberIds = await db.MemberIdsAsync(conversationId, CancellationToken.None);
         await gateway.SendToUsersAsync(memberIds, GatewayEnvelope.Create(GatewayEvents.MessageCreated, dto), CancellationToken.None);
 

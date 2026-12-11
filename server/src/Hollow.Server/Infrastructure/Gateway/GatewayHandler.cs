@@ -18,6 +18,7 @@ public sealed partial class GatewayHandler(
     ConnectionRegistry registry,
     CallRegistry calls,
     PresenceTracker presence,
+    TypingRelay typing,
     IServiceScopeFactory scopes,
     IOptions<GatewayOptions> options,
     IOptions<AttachmentOptions> attachmentOptions,
@@ -134,12 +135,30 @@ public sealed partial class GatewayHandler(
         }
     }
 
-    private static Task DispatchAsync(GatewayConnection connection, GatewayEnvelope envelope, CancellationToken ct) =>
+    private Task DispatchAsync(GatewayConnection connection, GatewayEnvelope envelope, CancellationToken ct) =>
         envelope.Type switch
         {
             GatewayEvents.Ping => connection.SendAsync(new GatewayEnvelope(GatewayEvents.Pong, envelope.Data), ct),
+            GatewayEvents.TypingStart => OnTypingStartAsync(connection, envelope, ct),
             _ => SendErrorAsync(connection, "unknown_type", $"Unknown event type '{envelope.Type}'.", ct),
         };
+
+    private Task OnTypingStartAsync(GatewayConnection connection, GatewayEnvelope envelope, CancellationToken ct)
+    {
+        TypingStartData? data;
+        try
+        {
+            data = envelope.DataAs<TypingStartData>();
+        }
+        catch (JsonException)
+        {
+            data = null;
+        }
+
+        return data is { ConversationId: var conversationId } && conversationId != Guid.Empty
+            ? typing.StartedAsync(connection.UserId, conversationId, ct)
+            : SendErrorAsync(connection, "invalid_data", "Expected { \"conversationId\": string }.", ct);
+    }
 
     private static Task SendErrorAsync(GatewayConnection connection, string code, string message, CancellationToken ct) =>
         connection.SendAsync(GatewayEnvelope.Create(GatewayEvents.Error, new ErrorData(code, message)), ct);

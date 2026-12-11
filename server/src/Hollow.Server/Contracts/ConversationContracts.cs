@@ -61,6 +61,17 @@ public sealed record ConversationDto(
                     .OrderBy(a => a.Position)
                     .Select(a => new AttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Width, a.Height))
                     .ToList(),
+                m.ReplyTo == null
+                    ? null
+                    : new ReplyDto(
+                        m.ReplyTo.Id,
+                        m.ReplyTo.AuthorId,
+                        m.ReplyTo.Content.Substring(0, ReplyDto.MaxContentLength),
+                        m.ReplyTo.Attachments.Count),
+                m.Reactions
+                    .OrderBy(r => r.CreatedAt)
+                    .Select(r => new ReactionDto(r.UserId, r.Emoji))
+                    .ToList(),
                 m.CreatedAt,
                 m.EditedAt,
                 null))

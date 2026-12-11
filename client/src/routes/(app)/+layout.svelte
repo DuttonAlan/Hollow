@@ -10,8 +10,10 @@
   import { people } from "#lib/people.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
   import { profileCard } from "#lib/profileCard.svelte.ts";
+  import { replies } from "#lib/replies.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
+  import { typing } from "#lib/typing.svelte.ts";
   import { gatewayUrl, settings } from "#lib/settings.svelte.ts";
   import { isMuteShortcut } from "#lib/shortcuts.ts";
   import { voice } from "#lib/voice.svelte.ts";
@@ -31,6 +33,8 @@
       people.reset();
       notifications.reset();
       uploads.reset();
+      replies.reset();
+      typing.reset();
       clearImages();
     };
   });

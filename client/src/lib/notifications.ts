@@ -1,5 +1,6 @@
 // Desktop notifications for messages and calls while Hollow isn't focused and the user doesn't want to be left
-// alone (Do not disturb). Clicking one opens its conversation.
+// alone (Do not disturb). Muted conversations stay silent unless a message mentions the user. Clicking one opens its
+// conversation.
 import { goto } from "$app/navigation";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -7,6 +8,7 @@ import { onAction, sendNotification } from "@tauri-apps/plugin-notification";
 // Imported before subscribing to the gateway, so names are up to date when an event gets here.
 import { chat } from "#lib/chat.svelte.ts";
 import { gateway } from "#lib/gateway.svelte.ts";
+import { mentions } from "#lib/mentions.ts";
 import { messagePreview } from "#lib/preview.ts";
 import { session } from "#lib/session.svelte.ts";
 import { settings } from "#lib/settings.svelte.ts";
@@ -65,18 +67,21 @@ class Notifications {
   }
 
   #showMessage(conversation: Conversation, message: Message) {
-    if (message.authorId === session.user?.id) return;
+    const user = session.user;
+    if (!user || message.authorId === user.id) return;
+    const mentioned = mentions(message.content, user.username);
     const author = chat.users[message.authorId]?.displayName ?? "Someone";
     if (!settings.notificationText) {
-      this.#show(conversation, conversation.kind === "group" ? `New message from ${author}` : "New message");
+      const text = mentioned ? `${author} mentioned you` : `New message${conversation.kind === "group" ? ` from ${author}` : ""}`;
+      this.#show(conversation, text, mentioned);
       return;
     }
     const text = messagePreview(message);
-    this.#show(conversation, conversation.kind === "group" ? `${author}: ${text}` : text);
+    this.#show(conversation, conversation.kind === "group" ? `${author}: ${text}` : text, mentioned);
   }
 
-  #show(conversation: Conversation, text: string) {
-    if (!isTauri() || !settings.notifications || conversation.isMuted || document.hasFocus()) return;
+  #show(conversation: Conversation, text: string, mentioned = false) {
+    if (!isTauri() || !settings.notifications || (conversation.isMuted && !mentioned) || document.hasFocus()) return;
     if (session.user?.availability === "doNotDisturb") return;
     const characters = [...text];
     sendNotification({

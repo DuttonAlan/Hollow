@@ -5,9 +5,9 @@ class ProfileCard {
   /** Where the click came from, in window coordinates. */
   anchor: DOMRect | null = $state(null);
 
-  /** Opens the card next to the element that was clicked. */
-  open(userId: string, e: Event) {
-    this.anchor = (e.currentTarget as Element).getBoundingClientRect();
+  /** Opens the card next to the element that was clicked, or the given one inside it. */
+  open(userId: string, e: Event, element = e.currentTarget as Element) {
+    this.anchor = element.getBoundingClientRect();
     this.userId = userId;
   }
 
