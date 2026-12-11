@@ -76,6 +76,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - **Use only the color role names** (`--bg`, `--surface`, `--surface-2`, `--hover`, `--text`, `--text-2`, `--line`, `--line-strong`, `--accent`, `--accent-hover`, `--accent-soft`, `--on-accent`, `--ok`, `--warn`, `--bad`), never raw colors in components, so a color set changes in one place.
 - **Avatars** show one initial on an `--avatar-*` (people) or `--avatar-group-*` (groups) color, which `Avatar.svelte` picks from the ID. Always pass the ID of the user or group.
 - `--accent` marks what you can act on and where you are. `--ok`, `--warn` and `--bad` only ever mean a state, such as online, away or failed.
+- **Logo:** `client/static/logo.svg`. `favicon.svg` is the same ghost without folds, for 32px and smaller. The app icons in `client/src-tauri/icons/` are made from both, and `icon.icns` has the margin macOS expects.
 - **Font:** Rubik (`@fontsource-variable/rubik`), bundled with the app and never loaded from a CDN. Weights 400, 500 and 600.
 - **8px grid.** Use `--space-8` to `--space-64`; `--space-4` is only for tight inner gaps such as icon to label or badge padding. Body text is 16/24, small text 13/16, titles 20/32 and 24/32 (`--font-size-*` and `--line-height-*`). Buttons, inputs and list rows are `--control` (40px) tall, with `--radius-sm` (8px) corners on controls and `--radius` (16px) on cards.
 - Messages are a flat log (avatar, name, text, grouped by sender), not bubbles.
