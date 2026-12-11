@@ -18,7 +18,7 @@ A user is online while any of their devices has a gateway connection. There is n
 
 Going offline is announced 10 seconds late. Most lost connections are back within that time, and without the delay people would appear to leave and return each time.
 
-Presence is visible to everyone on the server, not only to people who share a conversation. Hollow's servers are invite-only and meant for people who know each other, and everyone can already find everyone else by username.
+Presence is visible to everyone on the server, not only to people who share a conversation. Hollow's servers are invite-only and meant for people who know each other, and Home lists everyone on the server anyway.
 
 Presence is only kept in memory: after a restart, the server learns it from the clients that reconnect.
 
@@ -26,7 +26,11 @@ Presence is only kept in memory: after a restart, the server learns it from the 
 
 The client shows them, not the server, so they need Hollow to be running. They appear while its window isn't focused, for messages from others and for calls that ring. After a lost connection, each conversation with missed messages gets one notification with the latest message.
 
+**Settings → Notifications** turns them off, turns their sound off, or hides the message text, so they only say who wrote. These choices belong to the device and are stored with the other settings in the webview. The notification sound is the system's: "Ping" on macOS and the default sound on Windows.
+
 Muting belongs to the user and not to the device, so the server stores it. A muted conversation doesn't notify or ring, but keeps its unread count and shows running calls.
+
+Removing a conversation from the list with its × works the same way: the server stores it per member, so it disappears on all of the user's devices, and nothing is deleted. The next message in it brings it back for everyone who removed it, and so does opening it, from search, Home or a notification.
 
 On macOS, webviews are suspended when their window has been hidden for a while. Hollow turns this off for its window, or the gateway would disconnect and notifications would stop.
 

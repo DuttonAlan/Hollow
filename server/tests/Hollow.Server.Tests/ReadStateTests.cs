@@ -63,6 +63,36 @@ public sealed class ReadStateTests(HollowFactory factory) : IClassFixture<Hollow
     }
 
     [Fact]
+    public async Task Marking_all_as_read_clears_every_conversation()
+    {
+        using var alice = await factory.CreateUserAsync();
+        using var bob = await factory.CreateUserAsync();
+        using var carol = await factory.CreateUserAsync();
+        var withAlice = await alice.OpenDirectAsync(bob);
+        var group = await carol.CreateGroupAsync("Group", alice, bob);
+        await carol.OpenDirectAsync(bob);
+        await alice.SendAsync(withAlice.Id, "one");
+        await carol.SendAsync(group.Id, "two");
+        await carol.SendAsync(group.Id, "three");
+        using var socket = await factory.ConnectReadyAsync(bob);
+
+        var response = await bob.Client.PostAsync(new Uri("/conversations/read", UriKind.Relative), null);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var updated = new[]
+        {
+            await socket.ExpectAsync<ConversationDto>(GatewayEvents.ConversationUpdated),
+            await socket.ExpectAsync<ConversationDto>(GatewayEvents.ConversationUpdated),
+        };
+        Assert.Equal(new[] { withAlice.Id, group.Id }.Order(), updated.Select(c => c.Id).Order());
+        Assert.All(updated, c => Assert.Equal(0, c.UnreadCount));
+        await socket.ExpectNothingAsync();
+        Assert.All(await bob.ListAsync(), c => Assert.Equal(0, c.UnreadCount));
+        // Only the caller's read positions move.
+        Assert.Equal(2, (await alice.ListAsync()).Single(c => c.Id == group.Id).UnreadCount);
+    }
+
+    [Fact]
     public async Task Only_members_can_mark_as_read()
     {
         using var alice = await factory.CreateUserAsync();

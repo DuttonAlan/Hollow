@@ -8,6 +8,10 @@ public enum CallChangeKind
     Started,
     ParticipantJoined,
     ParticipantLeft,
+    /// <summary>
+    /// Someone started or stopped sharing a screen.
+    /// </summary>
+    Updated,
     Ended,
 }
 
@@ -22,11 +26,17 @@ public sealed record CallChange(CallChangeKind Kind, CallDto Call, Guid? UserId 
 /// </summary>
 public sealed record CallParticipant(Guid UserId, string Sid);
 
-public sealed record CallSnapshot(DateTimeOffset StartedAt, IReadOnlyList<CallParticipant> Participants);
+/// <summary>
+/// A screen a participant shares. <see cref="TrackSid"/> is new every time they start sharing.
+/// </summary>
+public sealed record ScreenShare(CallParticipant Participant, string TrackSid);
+
+public sealed record CallSnapshot(
+    DateTimeOffset StartedAt, IReadOnlyList<CallParticipant> Participants, IReadOnlyList<ScreenShare> Screens);
 
 /// <summary>
-/// The running calls, one per conversation at most. Kept in memory only: LiveKit's rooms are the source of truth.
-/// A call starts when the first participant joins and ends when the last one leaves.
+/// The running calls, one per conversation at most, and who shares a screen in them. Kept in memory only: LiveKit's
+/// rooms are the source of truth. A call starts when the first participant joins and ends when the last one leaves.
 /// </summary>
 public sealed class CallRegistry
 {
@@ -80,6 +90,41 @@ public sealed class CallRegistry
         }
     }
 
+    /// <summary>
+    /// Returns null if the connection isn't in the call or already shares this screen.
+    /// </summary>
+    public CallChange? StartScreen(Guid conversationId, ScreenShare screen)
+    {
+        lock (_lock)
+        {
+            _version++;
+            if (!_calls.TryGetValue(conversationId, out var entry)
+                || !entry.Participants.Contains(screen.Participant)
+                || entry.Screens.Contains(screen))
+            {
+                return null;
+            }
+
+            entry.Screens.RemoveAll(s => s.Participant.UserId == screen.Participant.UserId);
+            entry.Screens.Add(screen);
+            return new CallChange(CallChangeKind.Updated, entry.ToDto());
+        }
+    }
+
+    /// <summary>
+    /// Returns null if that screen wasn't shared.
+    /// </summary>
+    public CallChange? StopScreen(Guid conversationId, ScreenShare screen)
+    {
+        lock (_lock)
+        {
+            _version++;
+            return _calls.TryGetValue(conversationId, out var entry) && entry.Screens.Remove(screen)
+                ? new CallChange(CallChangeKind.Updated, entry.ToDto())
+                : null;
+        }
+    }
+
     public CallChange? End(Guid conversationId)
     {
         lock (_lock)
@@ -116,12 +161,20 @@ public sealed class CallRegistry
                     changes.Add(JoinLocked(conversationId, participant, snapshot.StartedAt));
                 }
 
-                if (_calls.TryGetValue(conversationId, out var entry))
+                if (!_calls.TryGetValue(conversationId, out var entry))
                 {
-                    foreach (var gone in entry.Participants.Except(snapshot.Participants).ToList())
-                    {
-                        changes.Add(LeaveLocked(conversationId, gone));
-                    }
+                    continue;
+                }
+
+                foreach (var gone in entry.Participants.Except(snapshot.Participants).ToList())
+                {
+                    changes.Add(LeaveLocked(conversationId, gone));
+                }
+
+                // The participant may have left above, which ended the call.
+                if (_calls.ContainsKey(conversationId))
+                {
+                    changes.Add(SetScreensLocked(entry, snapshot.Screens));
                 }
             }
 
@@ -148,8 +201,17 @@ public sealed class CallRegistry
         var i = entry.Participants.FindIndex(p => p.UserId == participant.UserId);
         if (i >= 0)
         {
+            var replaced = entry.Participants[i];
+            if (replaced == participant)
+            {
+                return null;
+            }
+
             entry.Participants[i] = participant;
-            return null;
+            // The new connection hasn't shared anything yet.
+            return entry.Screens.RemoveAll(s => s.Participant == replaced) > 0
+                ? new CallChange(CallChangeKind.Updated, entry.ToDto())
+                : null;
         }
 
         entry.Participants.Add(participant);
@@ -163,9 +225,22 @@ public sealed class CallRegistry
             return null;
         }
 
+        entry.Screens.RemoveAll(s => s.Participant == participant);
         return entry.Participants.Count == 0
             ? EndLocked(conversationId)
             : new CallChange(CallChangeKind.ParticipantLeft, entry.ToDto(), participant.UserId);
+    }
+
+    /// <summary>
+    /// Keeps the order of screens that are still shared and adds new ones after them.
+    /// </summary>
+    private static CallChange? SetScreensLocked(Entry entry, IReadOnlyList<ScreenShare> actual)
+    {
+        var current = actual.Where(s => entry.Participants.Contains(s.Participant)).ToList();
+        var before = entry.Screens.ToList();
+        entry.Screens.RemoveAll(s => !current.Contains(s));
+        entry.Screens.AddRange(current.Except(entry.Screens));
+        return entry.Screens.SequenceEqual(before) ? null : new CallChange(CallChangeKind.Updated, entry.ToDto());
     }
 
     private CallChange? EndLocked(Guid conversationId) =>
@@ -175,6 +250,14 @@ public sealed class CallRegistry
     {
         public List<CallParticipant> Participants { get; } = [];
 
-        public CallDto ToDto() => new(Id, ConversationId, StartedBy, StartedAt, [.. Participants.Select(p => p.UserId)]);
+        public List<ScreenShare> Screens { get; } = [];
+
+        public CallDto ToDto() => new(
+            Id,
+            ConversationId,
+            StartedBy,
+            StartedAt,
+            [.. Participants.Select(p => p.UserId)],
+            [.. Screens.Select(s => s.Participant.UserId)]);
     }
 }

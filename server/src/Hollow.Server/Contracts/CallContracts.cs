@@ -6,11 +6,13 @@ namespace Hollow.Server.Contracts;
 public sealed record CallTokenDto(string Url, string Token);
 
 /// <summary>
-/// A running call. <see cref="ParticipantIds"/> are in the order they joined.
+/// A running call. <see cref="ParticipantIds"/> are in the order they joined, <see cref="ScreenSharerIds"/> in the
+/// order they started sharing.
 /// </summary>
 public sealed record CallDto(
     Guid Id,
     Guid ConversationId,
     Guid StartedBy,
     DateTimeOffset StartedAt,
-    IReadOnlyList<Guid> ParticipantIds);
+    IReadOnlyList<Guid> ParticipantIds,
+    IReadOnlyList<Guid> ScreenSharerIds);

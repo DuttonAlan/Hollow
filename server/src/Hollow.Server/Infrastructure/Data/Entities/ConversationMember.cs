@@ -20,4 +20,9 @@ public class ConversationMember
     /// The member doesn't want to be notified of messages and calls. Clients apply it.
     /// </summary>
     public bool IsMuted { get; set; }
+
+    /// <summary>
+    /// The member removed it from their conversation list. The next message shows it again.
+    /// </summary>
+    public bool IsHidden { get; set; }
 }

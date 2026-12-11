@@ -9,6 +9,8 @@ public sealed record MarkReadRequest(Guid MessageId);
 
 public sealed record MuteRequest(bool Muted);
 
+public sealed record HideRequest(bool Hidden);
+
 public sealed record CreateGroupRequest(string? Name, IReadOnlyList<Guid>? MemberIds);
 
 public sealed record RenameGroupRequest(string? Name);
@@ -16,7 +18,8 @@ public sealed record RenameGroupRequest(string? Name);
 public sealed record AddMembersRequest(IReadOnlyList<Guid>? MemberIds);
 
 /// <summary>
-/// A conversation as one of its members sees it: <see cref="UnreadCount"/> and <see cref="IsMuted"/> differ per member.
+/// A conversation as one of its members sees it: <see cref="UnreadCount"/>, <see cref="IsMuted"/> and
+/// <see cref="IsHidden"/> differ per member.
 /// </summary>
 public sealed record ConversationDto(
     Guid Id,
@@ -27,7 +30,8 @@ public sealed record ConversationDto(
     MessageDto? LastMessage,
     DateTimeOffset LastActivityAt,
     int UnreadCount,
-    bool IsMuted)
+    bool IsMuted,
+    bool IsHidden)
 {
     /// <summary>
     /// EF projection from a membership, translated to one SQL query.
@@ -61,5 +65,6 @@ public sealed record ConversationDto(
         // Comparing with the empty ID instead of checking for null keeps this a range scan on (conversation_id, id).
         me.Conversation.Messages.Count(m =>
             m.Id.CompareTo(me.LastReadMessageId ?? Guid.Empty) > 0 && m.AuthorId != me.UserId),
-        me.IsMuted);
+        me.IsMuted,
+        me.IsHidden);
 }

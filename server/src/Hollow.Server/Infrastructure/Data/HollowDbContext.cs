@@ -12,6 +12,7 @@ public class HollowDbContext(DbContextOptions<HollowDbContext> options) : DbCont
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<PinnedUser> PinnedUsers => Set<PinnedUser>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(HollowDbContext).Assembly);

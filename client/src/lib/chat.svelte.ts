@@ -144,6 +144,16 @@ class Chat {
       .catch((e: unknown) => console.warn("[chat] could not mark as read", e));
   }
 
+  /** Marks every conversation as read, here at once and then on the server. */
+  markAllRead() {
+    const unread = this.conversations.filter((c) => c.unreadCount > 0);
+    if (unread.length === 0) return;
+    for (const conversation of unread) this.#clearUnread(conversation);
+    session
+      .api("/conversations/read", { method: "POST" })
+      .catch((e: unknown) => console.warn("[chat] could not mark all as read", e));
+  }
+
   /** Turns notifications for the conversation off or on, here at once and then on the user's other devices. */
   async setMuted(conversationId: string, muted: boolean) {
     const apply = (isMuted: boolean) => {
@@ -156,6 +166,21 @@ class Chat {
     } catch (e) {
       console.warn("[chat] could not change notifications", e);
       apply(!muted);
+    }
+  }
+
+  /** Removes the conversation from the list or puts it back, here at once and then on the user's other devices. */
+  async setHidden(conversationId: string, hidden: boolean) {
+    const apply = (isHidden: boolean) => {
+      const conversation = this.get(conversationId);
+      if (conversation) conversation.isHidden = isHidden;
+    };
+    apply(hidden);
+    try {
+      await session.api(`/conversations/${conversationId}/hide`, { method: "POST", body: { hidden } });
+    } catch (e) {
+      console.warn("[chat] could not change whether the conversation is listed", e);
+      apply(!hidden);
     }
   }
 
@@ -386,6 +411,8 @@ class Chat {
         this.#clearUnread(conversation);
       }
       if (isNewest) {
+        // The server shows hidden conversations again with every message.
+        conversation.isHidden = false;
         conversation.lastMessage = message;
         conversation.lastActivityAt = message.createdAt;
         this.#sort();

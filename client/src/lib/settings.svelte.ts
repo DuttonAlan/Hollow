@@ -13,13 +13,25 @@ export interface AudioDevice {
 
 export type ShareQuality = "720p30" | "1080p30" | "1080p60";
 
+/** "system" follows the operating system's light or dark mode. */
+export type Appearance = "dark" | "light" | "system";
+
 export interface Settings {
   serverUrl: string;
+  appearance: Appearance;
   /** The sidebar lists groups and direct messages in their own categories, or all in one list. */
   conversationList: "separate" | "together";
+  /** Desktop notifications for messages and calls while Hollow isn't focused. */
+  notifications: boolean;
+  /** Notifications play the system's sound. */
+  notificationSound: boolean;
+  /** Notifications show the message, or only who wrote. */
+  notificationText: boolean;
   /** Used in calls. Null follows the system's default. */
   microphone: AudioDevice | null;
   speaker: AudioDevice | null;
+  /** The microphone filters out steady background sounds in calls. */
+  noiseSuppression: boolean;
   /** The last choices for sharing a screen. */
   shareQuality: ShareQuality;
   shareAudio: boolean;
@@ -27,9 +39,14 @@ export interface Settings {
 
 const DEFAULTS: Settings = {
   serverUrl: DEFAULT_SERVER_URL,
+  appearance: "dark",
   conversationList: "separate",
+  notifications: true,
+  notificationSound: true,
+  notificationText: true,
   microphone: null,
   speaker: null,
+  noiseSuppression: true,
   shareQuality: "1080p30",
   shareAudio: false,
 };
