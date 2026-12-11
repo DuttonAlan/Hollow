@@ -1,15 +1,24 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import CallBanner from "#lib/components/CallBanner.svelte";
+  import CallPanel from "#lib/components/CallPanel.svelte";
   import Composer from "#lib/components/Composer.svelte";
   import GroupDetails from "#lib/components/GroupDetails.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import MessageList from "#lib/components/MessageList.svelte";
+  import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { filesIn, uploads } from "#lib/uploads.svelte.ts";
+  import { voice } from "#lib/voice.svelte.ts";
 
   const conversation = $derived(chat.get(page.params.id ?? ""));
   let showDetails = $state(false);
   const partner = $derived(conversation ? chat.partner(conversation) : undefined);
+
+  const inCall = $derived(!!conversation && voice.conversationId === conversation.id);
+  const callLabel = $derived(
+    inCall ? "Open call" : conversation && calls.get(conversation.id) ? "Join call" : "Start call",
+  );
 
   // Removed from the group while its details were open: don't open them for the next one.
   $effect(() => {
@@ -47,9 +56,23 @@
       {#if conversation.kind === "direct" && partner}<span>@{partner.username}</span>{/if}
       {#if conversation.kind === "group"}
         <span>{conversation.members.length} {conversation.members.length === 1 ? "member" : "members"}</span>
-        <button onclick={() => (showDetails = true)} aria-label="Members" title="Members"><Icon name="members" /></button>
       {/if}
+      <div class="actions">
+        <button class:active={inCall} onclick={() => voice.join(conversation.id)} aria-label={callLabel} title={callLabel}>
+          <Icon name="call" />
+        </button>
+        {#if conversation.kind === "group"}
+          <button onclick={() => (showDetails = true)} aria-label="Members" title="Members"><Icon name="members" /></button>
+        {/if}
+      </div>
     </header>
+    {#if voice.failure?.conversationId === conversation.id}
+      <div class="failure" role="alert">
+        <p>{voice.failure.message}</p>
+        <button onclick={() => (voice.failure = null)} aria-label="Dismiss" title="Dismiss"><Icon name="close" /></button>
+      </div>
+    {/if}
+    {#if inCall && voice.expanded}<CallPanel />{:else}<CallBanner conversationId={conversation.id} />{/if}
     {#key conversation.id}
       <MessageList {conversation} />
       {#if conversation.kind === "group"}<GroupDetails bind:open={showDetails} {conversation} />{/if}
@@ -101,6 +124,30 @@
     white-space: nowrap;
   }
 
+  .actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: var(--space-8);
+    margin-left: auto;
+  }
+
+  .failure {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: var(--space-16);
+    margin: var(--space-16) var(--space-24) 0;
+    padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+    border-radius: var(--radius);
+    background: var(--bad-soft);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+  }
+
+  .failure p {
+    flex: 1;
+  }
+
   span {
     flex-shrink: 0;
     color: var(--text-2);
@@ -114,7 +161,6 @@
     justify-content: center;
     flex-shrink: 0;
     width: var(--control);
-    margin-left: auto;
     padding: 0;
     border-color: transparent;
     background: none;
@@ -124,6 +170,10 @@
   button:hover {
     background: var(--hover);
     color: var(--text);
+  }
+
+  button.active {
+    color: var(--accent);
   }
 
   .missing {

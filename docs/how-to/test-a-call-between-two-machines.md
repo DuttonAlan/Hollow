@@ -1,6 +1,6 @@
 # Test a call between two machines
 
-The client's **Test call** view joins a LiveKit room directly, so you can try voice and screen sharing between two machines on the same network. The steps call the machine that runs the servers the *host*.
+You can call between two machines on the same network, and the client's **Test call** view joins a LiveKit room directly to try screen sharing. The steps call the machine that runs the servers the *host*.
 
 ## 1. Start the servers on the host
 
@@ -31,11 +31,17 @@ npm run tauri build -- --bundles app
 
 For screen sharing, allow Hollow under **System Settings → Privacy & Security → Screen Recording**.
 
-## 3. Join
+## 3. Call
+
+1. On both machines, sign in with the server address `http://<host-ip>:5080`, with a different account on each.
+2. Open the conversation between the two accounts and press **Start call** on one machine.
+3. Press **Accept** on the other.
+
+## 4. Try screen sharing
 
 On both machines:
 
-1. Sign in with the server address `http://<host-ip>:5080`. You can use the same account on both.
+1. Sign in as above. You can use the same account on both.
 2. Open **Settings** and follow **Test call** under **Developer**.
 3. Set **LiveKit URL** to `ws://<host-ip>:7880`.
 4. Use the same **Room** and a different **Identity** on each machine.

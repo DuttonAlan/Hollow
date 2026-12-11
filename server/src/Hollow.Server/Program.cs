@@ -4,6 +4,7 @@ using Hollow.Server.Infrastructure.Auth;
 using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Gateway;
 using Hollow.Server.Infrastructure.Health;
+using Hollow.Server.Infrastructure.LiveKit;
 using Hollow.Server.Infrastructure.Storage;
 using Hollow.Server.Services;
 
@@ -14,6 +15,7 @@ builder.Services.AddHollowHealthChecks();
 builder.Services.AddGateway(builder.Configuration);
 builder.Services.AddHollowAuth(builder.Configuration);
 builder.Services.AddFileStorage(builder.Configuration);
+builder.Services.AddLiveKit(builder.Configuration);
 builder.Services.AddHollowServices();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers(o => o.Filters.Add<ServiceExceptionFilter>())

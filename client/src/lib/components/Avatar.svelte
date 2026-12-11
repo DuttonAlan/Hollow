@@ -5,7 +5,7 @@
     /** Of the user or group. Picks the color, so it stays the same when the name changes. */
     id: string;
     name: string;
-    size?: 24 | 32 | 40;
+    size?: 24 | 32 | 40 | 64;
     /** Groups get rounded squares, people circles. */
     group?: boolean;
   }
@@ -26,6 +26,7 @@
 <span
   class="avatar"
   class:large={size === 40}
+  class:huge={size === 64}
   class:group
   style:width="{size}px"
   style:height="{size}px"
@@ -50,6 +51,11 @@
   .large {
     font-size: var(--font-size-md);
     line-height: var(--line-height-md);
+  }
+
+  .huge {
+    font-size: var(--font-size-xl);
+    line-height: var(--line-height-xl);
   }
 
   .group {

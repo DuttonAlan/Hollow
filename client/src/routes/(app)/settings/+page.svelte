@@ -1,10 +1,12 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { errorMessage } from "#lib/api.ts";
+  import AudioDevices from "#lib/components/AudioDevices.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import { formatFullTime } from "#lib/format.ts";
   import { session } from "#lib/session.svelte.ts";
   import { DEFAULT_SERVER_URL, normalizeServerUrl, saveSettings, settings } from "#lib/settings.svelte.ts";
+  import { MUTE_SHORTCUT } from "#lib/shortcuts.ts";
   import type { Invite } from "#lib/types.ts";
 
   // Server
@@ -128,6 +130,12 @@
         </label>
       {/each}
     </div>
+  </section>
+
+  <section>
+    <h2>Voice calls</h2>
+    <AudioDevices />
+    <p class="muted">Press {MUTE_SHORTCUT} during a call to mute or unmute yourself.</p>
   </section>
 
   {#if session.user?.isAdmin}

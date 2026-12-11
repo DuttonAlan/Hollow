@@ -5,13 +5,27 @@ const STORAGE_KEY = "hollow.settings";
 
 export const DEFAULT_SERVER_URL = "http://localhost:5080";
 
+/** Labels are saved too, because webviews can give a device a new ID after a restart. */
+export interface AudioDevice {
+  id: string;
+  label: string;
+}
+
 export interface Settings {
   serverUrl: string;
   /** The sidebar lists groups and direct messages in their own categories, or all in one list. */
   conversationList: "separate" | "together";
+  /** Used in calls. Null follows the system's default. */
+  microphone: AudioDevice | null;
+  speaker: AudioDevice | null;
 }
 
-const DEFAULTS: Settings = { serverUrl: DEFAULT_SERVER_URL, conversationList: "separate" };
+const DEFAULTS: Settings = {
+  serverUrl: DEFAULT_SERVER_URL,
+  conversationList: "separate",
+  microphone: null,
+  speaker: null,
+};
 
 function load(): Settings {
   try {

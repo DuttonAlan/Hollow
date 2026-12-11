@@ -35,6 +35,10 @@ public static class GatewayEvents
     public const string MessageCreated = "message.created";
     public const string MessageUpdated = "message.updated";
     public const string MessageDeleted = "message.deleted";
+    public const string CallStarted = "call.started";
+    public const string CallParticipantJoined = "call.participant_joined";
+    public const string CallParticipantLeft = "call.participant_left";
+    public const string CallEnded = "call.ended";
     public const string Pong = "pong";
     public const string Error = "error";
 
@@ -44,12 +48,20 @@ public static class GatewayEvents
 
 public sealed record HelloData(Guid ConnectionId, int HeartbeatIntervalMs);
 
-public sealed record ReadyData(CurrentUserDto User, IReadOnlyList<ConversationDto> Conversations, long MaxAttachmentBytes);
+public sealed record ReadyData(
+    CurrentUserDto User,
+    IReadOnlyList<ConversationDto> Conversations,
+    IReadOnlyList<CallDto> Calls,
+    long MaxAttachmentBytes);
 
 public sealed record MemberAddedData(Guid ConversationId, UserDto Member);
 
 public sealed record MemberRemovedData(Guid ConversationId, Guid UserId);
 
 public sealed record MessageDeletedData(Guid ConversationId, Guid Id);
+
+public sealed record CallParticipantData(Guid UserId, CallDto Call);
+
+public sealed record CallEndedData(Guid Id, Guid ConversationId);
 
 public sealed record ErrorData(string Code, string Message);

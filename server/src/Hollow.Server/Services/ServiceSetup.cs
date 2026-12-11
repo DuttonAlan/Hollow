@@ -15,9 +15,11 @@ public static class ServiceSetup
         services.AddScoped<MessageService>();
         services.AddScoped<AttachmentService>();
         services.AddScoped<AttachmentCleaner>();
+        services.AddScoped<CallService>();
 
         services.AddHostedService<BootstrapInvite>();
         services.AddHostedService<UnsentAttachmentsJob>();
+        services.AddHostedService<CallSyncJob>();
         return services;
     }
 }

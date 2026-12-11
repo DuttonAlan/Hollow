@@ -3,9 +3,11 @@ using System.Net.Http.Json;
 using Hollow.Server.Contracts;
 using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Data.Entities;
+using Hollow.Server.Infrastructure.LiveKit;
 using Hollow.Server.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -24,6 +26,11 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
     /// The upload limit tests run with.
     /// </summary>
     public const int MaxFileBytes = 1024 * 1024;
+
+    /// <summary>
+    /// Stands in for LiveKit's API.
+    /// </summary>
+    public FakeLiveKit LiveKit { get; } = new();
 
     private readonly string _storagePath = Path.Combine(Path.GetTempPath(), $"hollow-test-{Guid.NewGuid():N}");
     private string _connectionString = "";
@@ -61,6 +68,11 @@ public sealed class HollowFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("Auth:RateLimitPerMinute", "100000");
         builder.UseSetting("Attachments:Path", _storagePath);
         builder.UseSetting("Attachments:MaxFileBytes", $"{MaxFileBytes}");
+        builder.UseSetting("LiveKit:Url", FakeLiveKit.Url);
+        builder.UseSetting("LiveKit:ApiKey", FakeLiveKit.ApiKey);
+        builder.UseSetting("LiveKit:ApiSecret", FakeLiveKit.ApiSecret);
+        builder.ConfigureTestServices(services =>
+            services.AddHttpClient<LiveKitClient>().ConfigurePrimaryHttpMessageHandler(() => LiveKit));
     }
 
     public async Task<T> WithDbAsync<T>(Func<HollowDbContext, Task<T>> action)

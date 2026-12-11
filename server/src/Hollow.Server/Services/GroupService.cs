@@ -12,7 +12,7 @@ namespace Hollow.Server.Services;
 /// Creating groups and managing their name and members. Direct conversations have no owner and fixed members,
 /// so every change to one is forbidden.
 /// </summary>
-public sealed class GroupService(HollowDbContext db, ConnectionRegistry gateway, AttachmentCleaner cleaner)
+public sealed class GroupService(HollowDbContext db, ConnectionRegistry gateway, AttachmentCleaner cleaner, CallService calls)
 {
     public const int MaxNameLength = 100;
     public const int MaxMembers = 100;
@@ -135,6 +135,7 @@ public sealed class GroupService(HollowDbContext db, ConnectionRegistry gateway,
         }
 
         await gateway.SendConversationAsync(db, GatewayEvents.ConversationCreated, id, added);
+        await calls.AnnounceToAsync(id, added);
         return await db.FindForUserAsync(id, userId, ct) ?? throw new NotFoundException();
     }
 
@@ -208,6 +209,7 @@ public sealed class GroupService(HollowDbContext db, ConnectionRegistry gateway,
             await gateway.SendConversationAsync(db, GatewayEvents.ConversationUpdated, id, remaining);
         }
 
+        await calls.RemoveFormerMemberAsync(id, memberId);
         await cleaner.DeleteAsync(orphanedAttachments);
     }
 

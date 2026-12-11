@@ -37,6 +37,25 @@ In environment variables, `__` separates nested keys: `Auth:SigningKey` becomes 
 
 The folder belongs to the database: back up and restore both together. Download links are signed with a key derived from `Auth:SigningKey`.
 
+### LiveKit
+
+| Setting | Default | Description |
+|---|---|---|
+| `LiveKit:Url` | Development: `ws://localhost:7880`, otherwise empty | `ws://` or `wss://` address that clients connect to. **Required** |
+| `LiveKit:ApiUrl` | Empty: the same address as `LiveKit:Url` | `http://` or `https://` address the server reaches LiveKit at, if it differs |
+| `LiveKit:ApiKey` | Development: `devkey`, otherwise empty | LiveKit API key. **Required** |
+| `LiveKit:ApiSecret` | Development: `secret`, otherwise empty | Secret of that key. **Required** |
+| `LiveKit:SyncIntervalSeconds` | `60` | How often the server compares running calls with LiveKit's rooms |
+
+The server doesn't start without the required settings. LiveKit must send its webhooks to `/livekit/webhook` on the server, signed with the same key:
+
+```yaml
+webhook:
+  api_key: <LiveKit:ApiKey>
+  urls:
+    - https://<server>/livekit/webhook
+```
+
 ### Gateway
 
 | Setting | Default | Description |
@@ -65,7 +84,9 @@ The server container (`--profile server`) keeps uploaded files in the `server-da
 | `POSTGRES_PASSWORD` | `hollow` | Password of the `hollow` database user, applied when the database volume is first created |
 | `POSTGRES_PORT` | `5432` | Port of Postgres on the host |
 | `LIVEKIT_VERSION` | `v1.13.11` | LiveKit server image tag |
-| `LIVEKIT_NODE_IP` | `127.0.0.1` | Address LiveKit tells clients to send media to |
+| `LIVEKIT_NODE_IP` | `127.0.0.1` | Address LiveKit tells clients to send media to. The server container also gives it to clients as LiveKit's address |
+
+LiveKit sends its webhooks to port 5080 on the host, which reaches the server whether it runs with `dotnet run` or in its container.
 
 | Port | Service |
 |---|---|
