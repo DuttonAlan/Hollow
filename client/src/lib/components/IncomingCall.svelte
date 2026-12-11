@@ -4,7 +4,7 @@
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { notifications } from "#lib/notifications.ts";
-  import { playRingtone } from "#lib/ringtone.ts";
+  import { playRingtone } from "#lib/sounds.ts";
   import { voice } from "#lib/voice.svelte.ts";
   import Avatar from "./Avatar.svelte";
 

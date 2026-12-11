@@ -9,6 +9,7 @@
   import { applyAppearance } from "#lib/appearance.ts";
   import { session } from "#lib/session.svelte.ts";
   import { hasSavedServer, settings } from "#lib/settings.svelte.ts";
+  import { updates } from "#lib/updates.svelte.ts";
 
   let { children } = $props();
 
@@ -19,6 +20,7 @@
   // Once per app start. Changing servers restores explicitly (server screen, settings).
   onMount(() => {
     void session.restore();
+    updates.start();
   });
 
   // Signed-out users only see the server, login and register screens; signed-in users never do.

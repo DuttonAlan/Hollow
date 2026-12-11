@@ -1,6 +1,6 @@
-// Desktop notifications for messages and calls while Hollow isn't focused and the user doesn't want to be left
-// alone (Do not disturb). Muted conversations stay silent unless a message mentions the user. Clicking one opens its
-// conversation.
+// Desktop notifications for messages and calls while Hollow isn't focused, and the sound for new messages, unless the
+// user wants to be left alone (Do not disturb). Muted conversations stay silent unless a message mentions the user.
+// Clicking a notification opens its conversation.
 import { goto } from "$app/navigation";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -12,12 +12,10 @@ import { mentions } from "#lib/mentions.ts";
 import { messagePreview } from "#lib/preview.ts";
 import { session } from "#lib/session.svelte.ts";
 import { settings } from "#lib/settings.svelte.ts";
-import { isMac } from "#lib/shortcuts.ts";
+import { playMessageSound } from "#lib/sounds.ts";
 import type { Conversation, Message, ReadyData } from "#lib/types.ts";
 
 const MAX_TEXT_LENGTH = 200;
-/** Without a sound name the system plays none. */
-const SOUND = isMac ? "Ping" : "Default";
 
 class Notifications {
   /** The newest message by conversation, to find what arrived while disconnected. Null before the first `ready`. */
@@ -63,7 +61,18 @@ class Notifications {
     if (message.id === newest) return;
     if (message.id > newest) this.#newest?.set(message.conversationId, message.id);
     const conversation = chat.get(message.conversationId);
-    if (conversation) this.#showMessage(conversation, message);
+    if (!conversation) return;
+    this.#playSound(conversation, message);
+    this.#showMessage(conversation, message);
+  }
+
+  /** Not for the conversation the user is looking at. */
+  #playSound(conversation: Conversation, message: Message) {
+    const user = session.user;
+    if (!settings.messageSound || !user || message.authorId === user.id || user.availability === "doNotDisturb") return;
+    if (conversation.isMuted && !mentions(message.content, user.username)) return;
+    if (document.hasFocus() && location.pathname === `/c/${conversation.id}`) return;
+    playMessageSound();
   }
 
   #showMessage(conversation: Conversation, message: Message) {
@@ -87,7 +96,6 @@ class Notifications {
     sendNotification({
       title: chat.title(conversation),
       body: characters.length > MAX_TEXT_LENGTH ? `${characters.slice(0, MAX_TEXT_LENGTH).join("")}…` : text,
-      sound: settings.notificationSound ? SOUND : undefined,
       extra: { conversationId: conversation.id },
     });
   }
@@ -95,6 +103,8 @@ class Notifications {
 
 async function open(conversationId: string) {
   const appWindow = getCurrentWindow();
+  // Closing the window only hides it.
+  await appWindow.show();
   await appWindow.unminimize();
   await appWindow.setFocus();
   // It may have been left, or the user signed out, since the notification appeared.

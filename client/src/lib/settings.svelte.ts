@@ -23,8 +23,10 @@ export interface Settings {
   conversationList: "separate" | "together";
   /** Desktop notifications for messages and calls while Hollow isn't focused. */
   notifications: boolean;
-  /** Notifications play the system's sound. */
-  notificationSound: boolean;
+  /** A sound for new messages from others, unless their conversation is open in front. */
+  messageSound: boolean;
+  /** A sound when someone joins or leaves the call the user is in. */
+  callSounds: boolean;
   /** Notifications show the message, or only who wrote. */
   notificationText: boolean;
   /** Used in calls. Null follows the system's default. */
@@ -42,7 +44,8 @@ const DEFAULTS: Settings = {
   appearance: "dark",
   conversationList: "separate",
   notifications: true,
-  notificationSound: true,
+  messageSound: true,
+  callSounds: true,
   notificationText: true,
   microphone: null,
   speaker: null,
@@ -54,7 +57,11 @@ const DEFAULTS: Settings = {
 function load(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      const { notificationSound, ...saved } = JSON.parse(raw);
+      // Before there were Hollow's own sounds, notifications played the system's.
+      return { ...DEFAULTS, messageSound: notificationSound ?? DEFAULTS.messageSound, ...saved };
+    }
   } catch {
     // Corrupt or unavailable storage: fall back to defaults.
   }

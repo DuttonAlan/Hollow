@@ -1,25 +1,58 @@
 mod downloads;
 mod secrets;
+mod tray;
 
-use tauri::WebviewWindowBuilder;
+use tauri::{WebviewWindowBuilder, WindowEvent};
+
+/// Given to the app when the system starts it, so it starts in the tray instead of opening its window.
+const AUTOSTART_ARG: &str = "--autostart";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .args([AUTOSTART_ARG])
+                .build(),
+        )
         .setup(|app| {
+            let autostarted = std::env::args().any(|arg| arg == AUTOSTART_ARG);
             // The window is described in tauri.conf.json, but created here: only the builder takes a download handler.
             WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
+                .visible(!autostarted)
                 .on_download(|webview, event| downloads::handle(&webview, &event))
                 .build()?;
+            tray::create(app.handle())?;
             Ok(())
+        })
+        // Closing the window hides it; Hollow keeps running until it is quit from the tray or the app menu.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                if let Err(e) = window.hide() {
+                    eprintln!("could not hide the window: {e}");
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             secrets::secret_get,
             secrets::secret_set,
             secrets::secret_delete
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app, event| {
+        // A click on the Dock icon while the window is hidden.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = event {
+            tray::show_window(app);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, event);
+    });
 }

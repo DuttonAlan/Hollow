@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
+  import { showUnreadCount } from "#lib/badge.ts";
   import IncomingCall from "#lib/components/IncomingCall.svelte";
   import ProfileCard from "#lib/components/ProfileCard.svelte";
   import Sidebar from "#lib/components/Sidebar.svelte";
@@ -38,6 +40,11 @@
       clearImages();
     };
   });
+
+  // On the Dock or taskbar icon. Muted conversations don't count.
+  const unread = $derived(chat.conversations.reduce((sum, c) => sum + (c.isMuted ? 0 : c.unreadCount), 0));
+  $effect(() => showUnreadCount(unread));
+  onDestroy(() => showUnreadCount(0));
 
   function onkeydown(e: KeyboardEvent) {
     if (!isMuteShortcut(e)) return;
