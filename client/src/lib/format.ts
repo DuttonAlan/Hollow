@@ -26,6 +26,15 @@ export function formatFullTime(iso: string): string {
   return full.format(new Date(iso));
 }
 
+/** "0:07", "12:41", "1:02:03". */
+export function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
+}
+
 /** The first letter of a display name. */
 export function initial(name: string): string {
   return [...name.trim()][0]?.toUpperCase() ?? "?";

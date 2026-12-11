@@ -1,11 +1,15 @@
 <script lang="ts">
+  import IncomingCall from "#lib/components/IncomingCall.svelte";
   import Sidebar from "#lib/components/Sidebar.svelte";
+  import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { clearThumbnails } from "#lib/media.ts";
   import { uploads } from "#lib/uploads.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { gatewayUrl, settings } from "#lib/settings.svelte.ts";
+  import { isMuteShortcut } from "#lib/shortcuts.ts";
+  import { voice } from "#lib/voice.svelte.ts";
 
   let { children } = $props();
 
@@ -14,12 +18,22 @@
     gateway.start(gatewayUrl(settings.serverUrl), () => session.accessToken());
     return () => {
       gateway.stop();
+      voice.leave();
+      calls.reset();
       chat.reset();
       uploads.reset();
       clearThumbnails();
     };
   });
+
+  function onkeydown(e: KeyboardEvent) {
+    if (!isMuteShortcut(e)) return;
+    e.preventDefault();
+    if (!e.repeat) voice.toggleMute();
+  }
 </script>
+
+<svelte:window {onkeydown} />
 
 <div class="app">
   <Sidebar />
@@ -27,6 +41,8 @@
     {@render children()}
   </main>
 </div>
+
+<IncomingCall />
 
 <style>
   .app {

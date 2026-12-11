@@ -1,0 +1,217 @@
+// The call this client is in: the connection to its LiveKit room, the microphone, and who is speaking or muted.
+import { DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteTrack } from "livekit-client";
+import { errorMessage } from "#lib/api.ts";
+import { canChooseSpeaker, findAudioDevice, type AudioDeviceKind } from "#lib/audioDevices.ts";
+import { calls } from "#lib/calls.svelte.ts";
+import { session } from "#lib/session.svelte.ts";
+import { saveSettings, settings, type AudioDevice } from "#lib/settings.svelte.ts";
+import type { CallToken } from "#lib/types.ts";
+
+export type VoiceStatus = "idle" | "connecting" | "connected" | "reconnecting";
+
+export interface VoiceParticipant {
+  userId: string;
+  speaking: boolean;
+  muted: boolean;
+}
+
+const LATENCY_INTERVAL_MS = 5_000;
+
+class Voice {
+  status: VoiceStatus = $state("idle");
+  /** Null when not in a call. */
+  conversationId: string | null = $state(null);
+  /** The signed-in user comes last. */
+  participants: VoiceParticipant[] = $state([]);
+  muted = $state(false);
+  /** Why others can't hear the user, or why a device couldn't be used. */
+  deviceError: string | null = $state(null);
+  /** Why the last call couldn't be joined or was interrupted. */
+  failure: { conversationId: string; message: string } | null = $state(null);
+  /** Round-trip time to LiveKit in ms. */
+  latencyMs: number | null = $state(null);
+  /** Whether the conversation shows the call or only the bar that opens it. */
+  expanded = $state(true);
+
+  #room: Room | null = null;
+  /** Goes up with every join and leave, so a join that was overtaken stops. */
+  #attempt = 0;
+  #applyingMicrophone = false;
+  #latencyTimer: ReturnType<typeof setInterval> | undefined;
+
+  /** Joins the conversation's call, or starts it if there is none. Leaves the current call first. */
+  async join(conversationId: string) {
+    this.expanded = true;
+    if (this.conversationId === conversationId) return;
+    this.leave();
+    calls.stopRinging(conversationId);
+
+    const attempt = this.#attempt;
+    this.conversationId = conversationId;
+    this.status = "connecting";
+    this.failure = null;
+
+    try {
+      const { url, token } = await session.api<CallToken>(`/conversations/${conversationId}/call/token`, { method: "POST" });
+      const microphone = await findAudioDevice("audioinput", settings.microphone);
+      const speaker = canChooseSpeaker ? await findAudioDevice("audiooutput", settings.speaker) : undefined;
+      if (attempt !== this.#attempt) return;
+
+      const room = new Room({
+        audioCaptureDefaults: microphone ? { deviceId: microphone } : undefined,
+        audioOutput: speaker ? { deviceId: speaker } : undefined,
+      });
+      this.#room = room;
+      this.#listen(room);
+      await room.connect(url, token);
+      if (attempt !== this.#attempt) return;
+
+      this.status = "connected";
+      this.#refresh(room);
+      this.#latencyTimer = setInterval(() => (this.latencyMs = room.engine.client.rtt || null), LATENCY_INTERVAL_MS);
+      await this.#applyMicrophone(room);
+      // Device names may only be known now that the microphone is in use.
+      if (!microphone && settings.microphone) await this.#applyDevice("audioinput", settings.microphone);
+      if (!speaker && settings.speaker) await this.#applyDevice("audiooutput", settings.speaker);
+    } catch (e) {
+      if (attempt === this.#attempt) this.#fail(`Couldn't join the call: ${errorMessage(e)}`);
+    }
+  }
+
+  leave() {
+    this.#attempt++;
+    const room = this.#room;
+    this.#room = null;
+    clearInterval(this.#latencyTimer);
+    this.status = "idle";
+    this.conversationId = null;
+    this.participants = [];
+    this.muted = false;
+    this.deviceError = null;
+    this.latencyMs = null;
+    void room?.disconnect();
+  }
+
+  toggleMute() {
+    if (!this.conversationId) return;
+    this.muted = !this.muted;
+    if (this.#room && this.status !== "connecting") void this.#applyMicrophone(this.#room);
+  }
+
+  /** Saves the choice and switches at once when in a call. Null follows the system's default. */
+  async chooseDevice(kind: AudioDeviceKind, device: AudioDevice | null) {
+    saveSettings(kind === "audioinput" ? { microphone: device } : { speaker: device });
+    await this.#applyDevice(kind, device);
+  }
+
+  /** Makes the microphone match `muted`, including when that changes while the microphone is being switched. */
+  async #applyMicrophone(room: Room) {
+    if (this.#applyingMicrophone) return;
+    this.#applyingMicrophone = true;
+    try {
+      let muted: boolean;
+      do {
+        muted = this.muted;
+        await room.localParticipant.setMicrophoneEnabled(!muted);
+        if (room !== this.#room) return;
+        this.deviceError = null;
+      } while (muted !== this.muted);
+    } catch (e) {
+      if (room !== this.#room) return;
+      console.warn("[voice] microphone failed", e);
+      this.muted = true;
+      this.deviceError =
+        e instanceof DOMException && e.name === "NotAllowedError"
+          ? "Hollow isn't allowed to use your microphone. Others can't hear you."
+          : "Your microphone can't be used. Others can't hear you.";
+    } finally {
+      this.#applyingMicrophone = false;
+      // The next call was joined while this one's microphone was still starting.
+      if (this.#room && this.#room !== room && this.status === "connected") void this.#applyMicrophone(this.#room);
+      else if (room === this.#room) this.#refresh(room);
+    }
+  }
+
+  async #applyDevice(kind: AudioDeviceKind, device: AudioDevice | null) {
+    const room = this.#room;
+    if (!room || (kind === "audiooutput" && !canChooseSpeaker)) return;
+    const id = await findAudioDevice(kind, device);
+    if (room !== this.#room || (device && !id)) return;
+    try {
+      // "default" is no device ID in WebKit, so it is only a preference there and falls back to the default.
+      await room.switchActiveDevice(kind, id ?? "default", !!id);
+      if (room === this.#room && !this.muted) this.deviceError = null;
+    } catch (e) {
+      console.warn("[voice] could not switch device", e);
+      if (room === this.#room) {
+        this.deviceError = `Couldn't switch to ${device?.label ?? "the system's default"}.`;
+      }
+    }
+  }
+
+  #listen(room: Room) {
+    const refresh = () => this.#refresh(room);
+    for (const event of [
+      RoomEvent.ParticipantConnected,
+      RoomEvent.ParticipantDisconnected,
+      RoomEvent.ActiveSpeakersChanged,
+      RoomEvent.TrackPublished,
+      RoomEvent.TrackUnpublished,
+      RoomEvent.TrackMuted,
+      RoomEvent.TrackUnmuted,
+      RoomEvent.LocalTrackPublished,
+      RoomEvent.LocalTrackUnpublished,
+    ] as const) {
+      room.on(event, refresh);
+    }
+
+    room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
+      if (track.kind === Track.Kind.Audio) document.body.append(track.attach());
+    });
+    room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
+      for (const element of track.detach()) element.remove();
+    });
+
+    room.on(RoomEvent.Reconnecting, () => {
+      if (room === this.#room) this.status = "reconnecting";
+    });
+    room.on(RoomEvent.Reconnected, () => {
+      if (room !== this.#room) return;
+      this.status = "connected";
+      this.#refresh(room);
+    });
+    room.on(RoomEvent.Disconnected, (reason) => {
+      // While connecting, `join` reports the error.
+      if (room === this.#room && this.status !== "connecting") this.#fail(disconnectMessage(reason));
+    });
+  }
+
+  #refresh(room: Room) {
+    if (room !== this.#room) return;
+    const all: Participant[] = [...room.remoteParticipants.values(), room.localParticipant];
+    this.participants = all.map((p) => ({
+      userId: p.identity,
+      speaking: p.isSpeaking && p.isMicrophoneEnabled,
+      muted: !p.isMicrophoneEnabled,
+    }));
+  }
+
+  #fail(message: string) {
+    const conversationId = this.conversationId;
+    this.leave();
+    if (conversationId) this.failure = { conversationId, message };
+  }
+}
+
+function disconnectMessage(reason?: DisconnectReason): string {
+  switch (reason) {
+    case DisconnectReason.DUPLICATE_IDENTITY:
+      return "You joined this call on another device.";
+    case DisconnectReason.PARTICIPANT_REMOVED:
+      return "You were removed from the call.";
+    default:
+      return "The connection to the call was lost.";
+  }
+}
+
+export const voice = new Voice();

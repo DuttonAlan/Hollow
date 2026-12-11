@@ -134,6 +134,30 @@ A file is uploaded first, and then sent by passing its ID in `attachmentIds` of 
 - **Leaving**: any member can delete themselves from the members. If the owner leaves, the longest-standing member becomes the owner. When the last member leaves, the group, its messages and their files are deleted.
 - Direct conversations answer 403 to all of these: they can't be renamed or left, and their members are fixed.
 
+### Calls
+
+Each conversation has one LiveKit room for voice calls. A client gets a token here and then connects to LiveKit with its SDK. The first one to join starts the call, and it ends when the last one leaves.
+
+| Request | Body | Response |
+|---|---|---|
+| `POST /conversations/{id}/call/token` | | 200 `{ url, token }` |
+
+- `url` is LiveKit's address and `token` a LiveKit access token. It works for connecting for 2 minutes and allows hearing others and sending a microphone.
+- The room is named after the conversation's ID, and participants' identities are their user IDs. A user who joins on a second device is disconnected on the first.
+- Members who leave or are removed from a group are also disconnected from its call.
+
+A running call:
+
+```json
+{ "id": "0193…", "conversationId": "0193…", "startedBy": "0193…", "startedAt": "2026-12-11T18:00:00+00:00", "participantIds": ["0193…"] }
+```
+
+`participantIds` are in the order they joined.
+
+### LiveKit webhooks
+
+`POST /livekit/webhook` receives [LiveKit's webhooks](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/). The `Authorization` header must hold a token signed with the LiveKit API secret that contains the SHA-256 hash of the body; otherwise the answer is 401. The server uses `participant_joined`, `participant_left` and `room_finished` and answers 200 to all others.
+
 ## Gateway
 
 ```
@@ -174,10 +198,10 @@ Sent once, right after the connection opens.
 
 #### `ready`
 
-Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`) and the largest file the server accepts. After a reconnect, clients replace their conversation list with this one and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
+Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them and the largest file the server accepts. After a reconnect, clients replace their conversation list and calls with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
 
 ```json
-{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ], "maxAttachmentBytes": 26214400 } }
+{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "maxAttachmentBytes": 26214400 } }
 ```
 
 If the account no longer exists, the server closes the connection with status 1008 instead.
@@ -229,6 +253,26 @@ A message was deleted. Sent to every member's connections, followed by `conversa
 
 ```json
 { "type": "message.deleted", "data": { "conversationId": "0193…", "id": "0193…" } }
+```
+
+#### `call.started`
+
+A [call](#calls) started in one of the user's conversations. `data` is the call. Sent to every member's connections, including those of the user who started it, and to users who are added to a group while a call is running. Clients ring on this event, unless the user started the call or is in it.
+
+#### `call.participant_joined`, `call.participant_left`
+
+Someone else joined the call or left it, and the call goes on. `userId` is who, and `call` is the call after that, which replaces the one the client has. Sent to every member's connections. The first participant only causes `call.started`, the last one only `call.ended`.
+
+```json
+{ "type": "call.participant_joined", "data": { "userId": "0193…", "call": { "id": "0193…", … } } }
+```
+
+#### `call.ended`
+
+The last participant left. `id` is the call's ID. Sent to every member's connections.
+
+```json
+{ "type": "call.ended", "data": { "id": "0193…", "conversationId": "0193…" } }
 ```
 
 #### `pong`

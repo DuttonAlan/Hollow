@@ -4,6 +4,7 @@ using System.Text.Json;
 using Hollow.Server.Contracts;
 using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Data.Queries;
+using Hollow.Server.Infrastructure.LiveKit;
 using Hollow.Server.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -15,6 +16,7 @@ namespace Hollow.Server.Infrastructure.Gateway;
 /// </summary>
 public sealed partial class GatewayHandler(
     ConnectionRegistry registry,
+    CallRegistry calls,
     IServiceScopeFactory scopes,
     IOptions<GatewayOptions> options,
     IOptions<AttachmentOptions> attachmentOptions,
@@ -59,8 +61,17 @@ public sealed partial class GatewayHandler(
         var db = scope.ServiceProvider.GetRequiredService<HollowDbContext>();
 
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
-        return user is null ? null : new ReadyData(
-            CurrentUserDto.From(user), await db.ListForUserAsync(userId, ct), attachmentOptions.Value.MaxFileBytes);
+        if (user is null)
+        {
+            return null;
+        }
+
+        var conversations = await db.ListForUserAsync(userId, ct);
+        return new ReadyData(
+            CurrentUserDto.From(user),
+            conversations,
+            [.. conversations.Select(c => calls.Find(c.Id)).OfType<CallDto>()],
+            attachmentOptions.Value.MaxFileBytes);
     }
 
     private async Task ReceiveLoopAsync(GatewayConnection connection, CancellationToken ct)

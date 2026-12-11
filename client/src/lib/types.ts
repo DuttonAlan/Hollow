@@ -89,8 +89,38 @@ export interface Invite {
 export interface ReadyData {
   user: CurrentUser;
   conversations: Conversation[];
+  /** The running calls in these conversations. */
+  calls: Call[];
   /** Largest file the server accepts. */
   maxAttachmentBytes: number;
+}
+
+/** A running call. A conversation has at most one. */
+export interface Call {
+  id: string;
+  conversationId: string;
+  startedBy: string;
+  startedAt: string;
+  /** In the order they joined. */
+  participantIds: string[];
+}
+
+/** What it takes to join a call: LiveKit's address and a token for the conversation's room. */
+export interface CallToken {
+  url: string;
+  token: string;
+}
+
+export interface CallParticipantData {
+  /** Who joined or left. */
+  userId: string;
+  /** The call after that. */
+  call: Call;
+}
+
+export interface CallEndedData {
+  id: string;
+  conversationId: string;
 }
 
 export interface MemberAddedData {

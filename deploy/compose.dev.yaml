@@ -27,6 +27,16 @@ services:
     # --dev uses the API key "devkey" / secret "secret". --node-ip is the address LiveKit tells
     # clients to send media to; set LIVEKIT_NODE_IP to this machine's LAN IP for other devices.
     command: --dev --bind 0.0.0.0 --node-ip ${LIVEKIT_NODE_IP:-127.0.0.1}
+    environment:
+      # Tells the server who joins and leaves calls. Port 5080 on the host is the server in both setups,
+      # `dotnet run` and the container below.
+      LIVEKIT_CONFIG: |
+        webhook:
+          api_key: devkey
+          urls:
+            - http://host.docker.internal:5080/livekit/webhook
+    extra_hosts:
+      - host.docker.internal:host-gateway
     ports:
       - "7880:7880"         # signaling (ws://)
       - "7881:7881"         # WebRTC over TCP
@@ -40,6 +50,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Hollow: Host=postgres;Port=5432;Database=hollow;Username=hollow;Password=${POSTGRES_PASSWORD:-hollow}
       Database__MigrateOnStartup: "true"
+      LiveKit__Url: ws://${LIVEKIT_NODE_IP:-127.0.0.1}:7880
+      LiveKit__ApiUrl: http://livekit:7880
     volumes:
       - server-data:/data
     ports:

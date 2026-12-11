@@ -51,6 +51,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - `ConversationDto` is per member (`UnreadCount`). Push it with `gateway.SendConversationAsync`, which loads it for each recipient; never send one member's copy to others.
 - Uploaded files go through `IFileStore` (`Infrastructure/Storage/`). Deleting messages leaves their attachment rows with `message_id` null; pass those IDs to `AttachmentCleaner` after the commit, which deletes files and rows.
 - `ImageMetadata` copies only known image blocks. Anything new it should keep must be added to its lists.
+- Calls: LiveKit's rooms are the source of truth. `CallRegistry` (in memory) mirrors them from webhooks and from `CallSyncJob`, and every change goes through `CallService`, which sends the `call.*` events. LiveKit's API, tokens and webhook signatures are in `Infrastructure/LiveKit/`, without an SDK. Tests use `FakeLiveKit`.
 - Changes to a group's members or owner, and deleting messages, run in a transaction that starts with `db.LockConversationAsync`.
 
 ## Client (`client/`)
@@ -62,6 +63,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 - Routes: `(auth)` holds the signed-out screens (server, login, register), `(app)` everything behind sign-in; the root layout redirects between them. Authenticated calls go through `session.api()`, which refreshes the token when needed.
 - `chat.svelte.ts` holds conversations and messages and applies gateway events. Sending is optimistic and matched to the server's copy by nonce. Gateway events can arrive out of order or after the HTTP response for the same change, so handlers must tolerate both.
 - Attachments: `uploads.svelte.ts` uploads picked files before sending, `media.ts` fetches images with the token and shows them as blob URLs, `downloads.svelte.ts` saves files through a signed link. The webview's download hook is in `src-tauri/src/downloads.rs`, which is why `lib.rs` creates the window instead of the config (`"create": false`).
+- Calls: `calls.svelte.ts` holds the running and ringing calls of all conversations, `voice.svelte.ts` the one this client is in (LiveKit room, microphone, speakers). WebKit can't choose the output for calls, so the speaker choice only exists on Windows (`canChooseSpeaker`).
 - Message markdown is rendered by markdown-it with raw HTML off (`markdown.ts`). Links with `target="_blank"` open in the system browser through `tauri-plugin-opener`.
 - `src/routes/dev/` holds developer views (the LiveKit test call).
 - On macOS, test microphone, camera and screen sharing with a bundled app (`npm run tauri build -- --bundles app`): `Info.plist` permissions don't apply to `tauri dev`.

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
@@ -8,6 +9,7 @@
   import Avatar from "./Avatar.svelte";
   import Icon from "./Icon.svelte";
   import NewConversation from "./NewConversation.svelte";
+  import VoiceStatus from "./VoiceStatus.svelte";
 
   let finding = $state(false);
   let query = $state("");
@@ -55,6 +57,9 @@
       group={conversation.kind === "group"}
     />
     <span class="title">{chat.title(conversation)}</span>
+    {#if calls.get(conversation.id)}
+      <span class="call" role="img" aria-label="Call in progress" title="Call in progress"><Icon name="speaker" size={16} /></span>
+    {/if}
     {#if unread > 0}
       <span class="badge" role="img" aria-label="{unread} unread">{unread > 99 ? "99+" : unread}</span>
     {/if}
@@ -102,6 +107,8 @@
       </div>
     {/each}
   </nav>
+
+  <VoiceStatus />
 
   <footer title={settings.serverUrl}>
     <span class="own">
@@ -255,6 +262,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .call {
+    display: flex;
+    flex-shrink: 0;
+    color: var(--accent);
   }
 
   .badge {

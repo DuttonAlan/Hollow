@@ -61,6 +61,9 @@ public static class TestApi
     public static Task<HttpResponseMessage> DeleteAsync(this TestUser user, Guid messageId) =>
         user.Client.DeleteAsync(new Uri($"/messages/{messageId}", UriKind.Relative));
 
+    public static Task<HttpResponseMessage> TryGetCallTokenAsync(this TestUser user, Guid conversationId) =>
+        user.Client.PostAsync(new Uri($"/conversations/{conversationId}/call/token", UriKind.Relative), null);
+
     public static async Task<T> ReadAsync<T>(Task<HttpResponseMessage> request)
     {
         var response = await request;
