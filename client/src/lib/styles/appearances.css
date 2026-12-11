@@ -2,9 +2,10 @@
  * Appearances: each one sets the colour roles below, and components use only these roles, never raw colours.
  * <html data-appearance="…"> picks the set; dark is the default.
  *
- * The values follow Authora's Branding (BrandingPalette.cs): the Neutral tone with the Green accent preset #15803d.
- * As there, the light accent is the preset itself, the dark accent is lightened until it reaches 7:1 on --surface,
- * and --ok, --warn and --bad only ever mean a state (online, away, failed), never "clickable".
+ * The neutral tones follow Authora's Branding (BrandingPalette.cs). The accent is the background of the logo, #07424a:
+ * --accent-fill is that exact colour, for filled buttons with --on-accent-fill on top. --accent is for text, icons,
+ * outlines and small marks: the same colour in light, and in dark the same hue lightened until it reaches 7:1 on
+ * --surface. --ok, --warn and --bad only ever mean a state (online, away, failed), never "clickable".
  * Contrast ratios are WCAG 2 against the surface named.
  */
 
@@ -19,10 +20,12 @@
   --text-2: #a8a8a8; /* 7.3:1 on --surface */
   --line: #2d2d2d;
   --line-strong: #3e3e3e;
-  --accent: #73b38b; /* 7.1:1 on --surface */
-  --accent-hover: #88be9c;
-  --accent-soft: #192e21;
+  --accent: #62b1be; /* 7.1:1 on --surface */
+  --accent-soft: #12282c;
   --on-accent: #111111; /* 7.7:1 on --accent */
+  --accent-fill: #07424a;
+  --accent-fill-hover: #0b5863;
+  --on-accent-fill: #ffffff; /* 11.1:1 on --accent-fill, 8.1:1 on --accent-fill-hover */
   --ok: #6ee0cf;
   --ok-soft: #14302d;
   --warn: #f3bd6a;
@@ -52,10 +55,12 @@
   --text-2: #5f5f5f; /* 6.4:1 on --surface */
   --line: #e3e3e3;
   --line-strong: #cfcfcf;
-  --accent: #15803d; /* 5.0:1 on --surface */
-  --accent-hover: #126d34;
-  --accent-soft: #e3f0e8;
-  --on-accent: #ffffff; /* 5.0:1 on --accent */
+  --accent: #07424a; /* 11.1:1 on --surface */
+  --accent-soft: #dfecee;
+  --on-accent: #ffffff; /* 11.1:1 on --accent */
+  --accent-fill: #07424a;
+  --accent-fill-hover: #0b5863;
+  --on-accent-fill: #ffffff; /* 11.1:1 on --accent-fill, 8.1:1 on --accent-fill-hover */
   --ok: #0d6b63;
   --ok-soft: #e3f3f0;
   --warn: #94540a;

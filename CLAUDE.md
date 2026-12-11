@@ -71,9 +71,9 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) builds and tests the s
 
 ## Visual style
 
-- **Colors** come from Authora's Branding: the Neutral tone with the Green accent preset `#15803d`. In dark mode the accent is lightened until it reaches 7:1 contrast on `--surface`, giving `#73b38b`. The colors are in [client/src/lib/styles/appearances.css](client/src/lib/styles/appearances.css), and the mockup is the [design canvas](https://claude.ai/artifact/RUi8VPx45qZzHn9b7BGGKy).
+- **Colors:** the neutral tones come from Authora's Branding, the accent is the logo's background `#07424a`. `--accent-fill` is that exact color, for filled buttons. `--accent` is for text, icons and outlines: in dark mode it is the same hue lightened until it reaches 7:1 contrast on `--surface`, giving `#62b1be`. The colors are in [client/src/lib/styles/appearances.css](client/src/lib/styles/appearances.css), and the mockup is the [design canvas](https://claude.ai/artifact/RUi8VPx45qZzHn9b7BGGKy).
 - **Dark first.** `<html data-appearance="dark">` is the default, and a light set exists in the same file.
-- **Use only the color role names** (`--bg`, `--surface`, `--surface-2`, `--hover`, `--text`, `--text-2`, `--line`, `--line-strong`, `--accent`, `--accent-hover`, `--accent-soft`, `--on-accent`, `--ok`, `--warn`, `--bad`), never raw colors in components, so a color set changes in one place.
+- **Use only the color role names** (`--bg`, `--surface`, `--surface-2`, `--hover`, `--text`, `--text-2`, `--line`, `--line-strong`, `--accent`, `--accent-soft`, `--on-accent`, `--accent-fill`, `--accent-fill-hover`, `--on-accent-fill`, `--ok`, `--warn`, `--bad`), never raw colors in components, so a color set changes in one place.
 - **Avatars** show one initial on an `--avatar-*` (people) or `--avatar-group-*` (groups) color, which `Avatar.svelte` picks from the ID. Always pass the ID of the user or group.
 - `--accent` marks what you can act on and where you are. `--ok`, `--warn` and `--bad` only ever mean a state, such as online, away or failed.
 - **Logo:** `client/static/logo.svg`. `favicon.svg` is the same ghost without folds, for 32px and smaller. The app icons in `client/src-tauri/icons/` are made from both, and `icon.icns` has the margin macOS expects.
