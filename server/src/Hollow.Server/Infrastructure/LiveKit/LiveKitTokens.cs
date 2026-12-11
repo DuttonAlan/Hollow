@@ -20,7 +20,7 @@ public sealed class LiveKitTokens(IOptions<LiveKitOptions> options)
     private static readonly JsonWebTokenHandler Handler = new();
 
     /// <summary>
-    /// Lets the user join the room, hear everyone and send their microphone.
+    /// Lets the user join the room, receive everyone and send their microphone and their screen with its audio.
     /// </summary>
     public string CreateJoinToken(string room, string identity, string name) => Create(
         JoinLifetime,
@@ -30,7 +30,7 @@ public sealed class LiveKitTokens(IOptions<LiveKitOptions> options)
             ["roomJoin"] = true,
             ["canSubscribe"] = true,
             ["canPublish"] = true,
-            ["canPublishSources"] = new List<object> { "microphone" },
+            ["canPublishSources"] = new List<object> { "microphone", "screen_share", "screen_share_audio" },
             ["canPublishData"] = false,
         },
         new Dictionary<string, object> { [JwtRegisteredClaimNames.Sub] = identity, [JwtRegisteredClaimNames.Name] = name });

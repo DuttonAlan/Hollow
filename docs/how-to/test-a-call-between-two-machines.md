@@ -1,6 +1,6 @@
 # Test a call between two machines
 
-You can call between two machines on the same network, and the client's **Test call** view joins a LiveKit room directly to try screen sharing. The steps call the machine that runs the servers the *host*.
+You can call and share screens between two machines on the same network. The steps call the machine that runs the servers the *host*.
 
 ## 1. Start the servers on the host
 
@@ -13,8 +13,10 @@ You can call between two machines on the same network, and the client's **Test c
 2. Start Postgres, LiveKit and the server:
 
    ```bash
-   docker compose -f deploy/compose.dev.yaml --profile server up -d
+   docker compose -f deploy/compose.dev.yaml --profile server up -d --build
    ```
+
+   `--build` matters: without it, Docker keeps using the server image from an earlier build.
 
    The server runs in Docker here because `dotnet run` only listens on `localhost`, and the view is behind sign-in, so the other machine needs to reach it.
 
@@ -37,13 +39,18 @@ For screen sharing, allow Hollow under **System Settings → Privacy & Security 
 2. Open the conversation between the two accounts and press **Start call** on one machine.
 3. Press **Accept** on the other.
 
-## 4. Try screen sharing
+## 4. Share a screen
 
-On both machines:
+1. In the call, press **Share your screen** on one machine and choose a quality. On Windows you can also turn on **Share system audio**.
+2. Press **Choose screen or window** and pick one in the system's dialog. For system audio, also turn it on there.
+3. The screen opens on the other machine. Point at it for **Fullscreen** and **Open in its own window**.
 
-1. Sign in as above. You can use the same account on both.
-2. Open **Settings** and follow **Test call** under **Developer**.
-3. Set **LiveKit URL** to `ws://<host-ip>:7880`.
-4. Use the same **Room** and a different **Identity** on each machine.
-5. Leave **Token** empty. The view signs one with the development key `devkey` and secret `secret`.
-6. Press **Join**, then try **Unmute** and **Share screen**.
+## 5. If a call doesn't connect
+
+The **Test call** view joins a LiveKit room without Hollow's calls, which shows whether LiveKit or Hollow is the problem. On both machines:
+
+1. Open **Settings** and follow **Test call** under **Developer**.
+2. Set **LiveKit URL** to `ws://<host-ip>:7880`.
+3. Use the same **Room** and a different **Identity** on each machine.
+4. Leave **Token** empty. The view signs one with the development key `devkey` and secret `secret`.
+5. Press **Join**, then try **Unmute** and **Share screen**.

@@ -27,7 +27,9 @@ public sealed class CallTests(HollowFactory factory) : IClassFixture<HollowFacto
         var video = claims.GetProperty("video");
         Assert.Equal($"{conversation.Id}", video.GetProperty("room").GetString());
         Assert.True(video.GetProperty("roomJoin").GetBoolean());
-        Assert.Equal("microphone", Assert.Single(video.GetProperty("canPublishSources").EnumerateArray()).GetString());
+        Assert.Equal(
+            ["microphone", "screen_share", "screen_share_audio"],
+            video.GetProperty("canPublishSources").EnumerateArray().Select(s => s.GetString()));
         Assert.False(video.TryGetProperty("roomAdmin", out _));
     }
 

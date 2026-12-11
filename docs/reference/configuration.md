@@ -69,7 +69,7 @@ webhook:
 
 | Setting | Default | Description |
 |---|---|---|
-| `Cors:AllowedOrigins` | `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`; in Development also `http://localhost:1420` | Origins that clients may call the server from |
+| `Cors:AllowedOrigins` | `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`; in Development also `http://localhost:1420` and `http://127.0.0.1:1420` | Origins that clients may call the server from |
 
 ### Logging
 

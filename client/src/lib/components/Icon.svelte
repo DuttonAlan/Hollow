@@ -22,6 +22,11 @@
     hangUp: ["M3 15c5-5 13-5 18 0l-2 3-4-2v-3a10 10 0 0 0-6 0v3l-4 2z"],
     speaker: ["M11 5L6 9H3v6h3l5 4z", "M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"],
     collapse: ["M6 15l6-6 6 6"],
+    screen: ["M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2", "M8 21h8M12 17v4"],
+    screenOff: ["M8 4h11a2 2 0 0 1 2 2v9a2 2 0 0 1-.6 1.4M17 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 1-1.7", "M8 21h8M12 17v4M4 4l16 16"],
+    fullscreen: ["M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"],
+    exitFullscreen: ["M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"],
+    popOut: ["M11 19H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4", "M14 14h7v5h-7z"],
     trash: ["M4 7h16M10 11v6M14 11v6", "M6 7l1 13h10l1-13M9 7V4h6v3"],
   } as const;
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
+  import { screens } from "#lib/screens.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { voice, type VoiceParticipant } from "#lib/voice.svelte.ts";
   import AudioDevices from "./AudioDevices.svelte";
@@ -10,6 +11,8 @@
   import Icon from "./Icon.svelte";
   import LeaveCallButton from "./LeaveCallButton.svelte";
   import MuteButton from "./MuteButton.svelte";
+  import ScreenStage from "./ScreenStage.svelte";
+  import ShareButton from "./ShareButton.svelte";
 
   // The call this client is in: who is there, who speaks or is muted, and the controls.
   let choosingDevices = $state(false);
@@ -25,26 +28,51 @@
   );
 
   function nameOf({ userId }: VoiceParticipant): string {
-    return userId === session.user?.id ? "You" : (chat.users[userId]?.displayName ?? "Someone");
+    return userId === session.user?.id ? "You" : displayName(userId);
+  }
+
+  function displayName(userId: string): string {
+    return chat.users[userId]?.displayName ?? "Someone";
   }
 </script>
 
-<section aria-label="Voice call">
+<section class:watching={screens.watchingId} aria-label="Voice call">
   <header>
     <p>
       <strong>Voice call</strong>
       {#if call}· <CallDuration startedAt={call.startedAt} />{/if}
     </p>
+    {#if screens.sharerIds.length}
+      <div class="screens" role="group" aria-label="Shared screens">
+        {#each screens.sharerIds as id (id)}
+          {@const watched = screens.watchingId === id}
+          {@const label = watched ? `Stop watching ${displayName(id)}'s screen` : `Watch ${displayName(id)}'s screen`}
+          <button
+            class="screen"
+            class:watched
+            onclick={() => screens.watch(watched ? null : id)}
+            aria-pressed={watched}
+            aria-label={label}
+            title={label}
+          >
+            <Icon name="screen" size={16} />
+            <span class="name">{displayName(id)}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
     <button class="icon" onclick={() => (voice.expanded = false)} aria-label="Hide call" title="Hide call">
       <Icon name="collapse" />
     </button>
   </header>
 
+  {#if screens.watchingId}<ScreenStage name={displayName(screens.watchingId)} />{/if}
+
   <ul>
     {#each voice.participants as participant (participant.userId)}
       <li>
         <span class="avatar" class:speaking={participant.speaking}>
-          <Avatar id={participant.userId} name={chat.users[participant.userId]?.displayName ?? "?"} size={64} />
+          <Avatar id={participant.userId} name={chat.users[participant.userId]?.displayName ?? "?"} size={screens.watchingId ? 40 : 64} />
           {#if participant.muted}<span class="muted" role="img" aria-label="Muted"><Icon name="micOff" size={16} /></span>{/if}
         </span>
         <span class="name">{nameOf(participant)}</span>
@@ -53,10 +81,13 @@
   </ul>
 
   <p role="status">{status}</p>
+  {#if screens.sharing}<p role="status">You're sharing your screen.</p>{/if}
+  {#if screens.error}<p class="error" role="alert">{screens.error}</p>{/if}
   {#if voice.deviceError}<p class="error" role="alert">{voice.deviceError}</p>{/if}
 
   <div class="controls">
     <MuteButton />
+    <ShareButton />
     <button
       class="devices"
       onclick={() => (choosingDevices = true)}
@@ -88,12 +119,56 @@
     background: var(--surface-2);
   }
 
+  .watching {
+    max-height: 64vh;
+  }
+
+  /* The screen gives way, not the names. */
+  .watching ul {
+    flex-shrink: 0;
+    max-height: 80px;
+  }
+
+  @media (max-height: 640px) {
+    .watching ul {
+      display: none;
+    }
+  }
+
+  .screens {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-8);
+    min-width: 0;
+  }
+
+  .screen {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-8);
+    max-width: 200px;
+    background: none;
+  }
+
+  .screen:hover {
+    background: var(--hover);
+  }
+
+  .watched {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
   header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     align-self: stretch;
     flex-shrink: 0;
+    gap: var(--space-16);
   }
 
   p {
