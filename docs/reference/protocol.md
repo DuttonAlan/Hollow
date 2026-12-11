@@ -142,7 +142,7 @@ Each conversation has one LiveKit room for voice calls. A client gets a token he
 |---|---|---|
 | `POST /conversations/{id}/call/token` | | 200 `{ url, token }` |
 
-- `url` is LiveKit's address and `token` a LiveKit access token. It works for connecting for 2 minutes and allows hearing others and sending a microphone.
+- `url` is LiveKit's address and `token` a LiveKit access token. It works for connecting for 2 minutes and allows receiving everything in the room and sending a microphone and a screen with its audio (LiveKit's track sources `microphone`, `screen_share` and `screen_share_audio`).
 - The room is named after the conversation's ID, and participants' identities are their user IDs. A user who joins on a second device is disconnected on the first.
 - Members who leave or are removed from a group are also disconnected from its call.
 

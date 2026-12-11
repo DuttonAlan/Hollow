@@ -11,6 +11,8 @@ export interface AudioDevice {
   label: string;
 }
 
+export type ShareQuality = "720p30" | "1080p30" | "1080p60";
+
 export interface Settings {
   serverUrl: string;
   /** The sidebar lists groups and direct messages in their own categories, or all in one list. */
@@ -18,6 +20,9 @@ export interface Settings {
   /** Used in calls. Null follows the system's default. */
   microphone: AudioDevice | null;
   speaker: AudioDevice | null;
+  /** The last choices for sharing a screen. */
+  shareQuality: ShareQuality;
+  shareAudio: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -25,6 +30,8 @@ const DEFAULTS: Settings = {
   conversationList: "separate",
   microphone: null,
   speaker: null,
+  shareQuality: "1080p30",
+  shareAudio: false,
 };
 
 function load(): Settings {

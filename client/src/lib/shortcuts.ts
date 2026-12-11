@@ -1,4 +1,4 @@
-const isMac = /mac/i.test(navigator.userAgent);
+export const isMac = /mac/i.test(navigator.userAgent);
 
 /** Mutes and unmutes the microphone while Hollow has the focus. */
 export const MUTE_SHORTCUT = isMac ? "⌘⇧M" : "Ctrl+Shift+M";

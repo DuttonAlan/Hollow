@@ -25,6 +25,7 @@ Why Hollow works the way it does.
 - [Time-ordered IDs](explanation/time-ordered-ids.md)
 - [Files and images](explanation/files-and-images.md)
 - [Voice calls](explanation/voice-calls.md)
+- [Screen sharing](explanation/screen-sharing.md)
 
 ## Adding a page
 

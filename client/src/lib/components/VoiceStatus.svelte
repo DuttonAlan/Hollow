@@ -3,6 +3,7 @@
   import { voice } from "#lib/voice.svelte.ts";
   import LeaveCallButton from "./LeaveCallButton.svelte";
   import MuteButton from "./MuteButton.svelte";
+  import ShareButton from "./ShareButton.svelte";
 
   // The call this client is in, in the sidebar, so it stays in reach in other conversations.
   const conversation = $derived(voice.conversationId ? chat.get(voice.conversationId) : undefined);
@@ -29,6 +30,7 @@
     </a>
     <div>
       <MuteButton />
+      <ShareButton />
       <LeaveCallButton />
     </div>
   </section>

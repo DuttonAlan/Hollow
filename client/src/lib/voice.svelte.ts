@@ -3,6 +3,7 @@ import { DisconnectReason, Room, RoomEvent, Track, type Participant, type Remote
 import { errorMessage } from "#lib/api.ts";
 import { canChooseSpeaker, findAudioDevice, type AudioDeviceKind } from "#lib/audioDevices.ts";
 import { calls } from "#lib/calls.svelte.ts";
+import { screens } from "#lib/screens.svelte.ts";
 import { session } from "#lib/session.svelte.ts";
 import { saveSettings, settings, type AudioDevice } from "#lib/settings.svelte.ts";
 import type { CallToken } from "#lib/types.ts";
@@ -60,10 +61,14 @@ class Voice {
       const room = new Room({
         audioCaptureDefaults: microphone ? { deviceId: microphone } : undefined,
         audioOutput: speaker ? { deviceId: speaker } : undefined,
+        // Screens are sent and received no larger than they are shown, and not at all while nobody watches.
+        adaptiveStream: { pixelDensity: "screen" },
+        dynacast: true,
       });
       this.#room = room;
       this.#listen(room);
-      await room.connect(url, token);
+      // `screens` subscribes to the microphones and to the screen being watched.
+      await room.connect(url, token, { autoSubscribe: false });
       if (attempt !== this.#attempt) return;
 
       this.status = "connected";
@@ -82,6 +87,7 @@ class Voice {
     this.#attempt++;
     const room = this.#room;
     this.#room = null;
+    screens.reset();
     clearInterval(this.#latencyTimer);
     this.status = "idle";
     this.conversationId = null;
@@ -157,6 +163,8 @@ class Voice {
       RoomEvent.ActiveSpeakersChanged,
       RoomEvent.TrackPublished,
       RoomEvent.TrackUnpublished,
+      RoomEvent.TrackSubscribed,
+      RoomEvent.TrackUnsubscribed,
       RoomEvent.TrackMuted,
       RoomEvent.TrackUnmuted,
       RoomEvent.LocalTrackPublished,
@@ -165,11 +173,17 @@ class Voice {
       room.on(event, refresh);
     }
 
+    // LiveKit has already detached a track when it reports that it is gone, so its element is remembered here.
+    const players = new Map<RemoteTrack, HTMLMediaElement>();
     room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack) => {
-      if (track.kind === Track.Kind.Audio) document.body.append(track.attach());
+      if (track.kind !== Track.Kind.Audio) return;
+      const player = track.attach();
+      players.set(track, player);
+      document.body.append(player);
     });
     room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack) => {
-      for (const element of track.detach()) element.remove();
+      players.get(track)?.remove();
+      players.delete(track);
     });
 
     room.on(RoomEvent.Reconnecting, () => {
@@ -194,6 +208,11 @@ class Voice {
       speaking: p.isSpeaking && p.isMicrophoneEnabled,
       muted: !p.isMicrophoneEnabled,
     }));
+    // Before LiveKit reports that it reconnects, it removes all participants. Waiting for the end of that keeps the
+    // watched screen.
+    queueMicrotask(() => {
+      if (room === this.#room) screens.update(room);
+    });
   }
 
   #fail(message: string) {
