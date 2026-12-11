@@ -4,7 +4,10 @@
 
 <div class="page">
   <div class="card">
-    <div class="brand">Hollow</div>
+    <div class="brand">
+      <img src="/logo.svg" alt="" width="48" height="48" />
+      Hollow
+    </div>
     {@render children()}
   </div>
 </div>
@@ -34,6 +37,9 @@
   }
 
   .brand {
+    display: flex;
+    align-items: center;
+    gap: var(--space-16);
     font-size: var(--font-size-lg);
     line-height: var(--line-height-lg);
     font-weight: 600;
