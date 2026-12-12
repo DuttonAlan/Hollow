@@ -184,6 +184,10 @@ export interface ReadyData {
   users: User[];
   /** The users the signed-in user pinned. */
   pinnedUserIds: string[];
+  /** The server's own emoji, by name. */
+  emoji: CustomEmoji[];
+  /** The soundboard, oldest first. */
+  sounds: Sound[];
   /** Largest file the server accepts. */
   maxAttachmentBytes: number;
 }
@@ -259,5 +263,36 @@ export interface MessagePinData {
 
 export interface TypingData {
   conversationId: string;
+  userId: string;
+}
+
+/** An emoji of the server's own, written as `:name:`. Its picture is a GIF if animated, a WebP otherwise. */
+export interface CustomEmoji {
+  id: string;
+  /** Lower-case letters, digits and underscores. */
+  name: string;
+  isAnimated: boolean;
+  /** Null once that user is gone. */
+  createdById: string | null;
+  createdAt: string;
+}
+
+/** A sound of the soundboard, as 16-bit PCM WAV. */
+export interface Sound {
+  id: string;
+  name: string;
+  emoji: string | null;
+  durationMs: number;
+  createdById: string | null;
+  createdAt: string;
+}
+
+export interface DeletedData {
+  id: string;
+}
+
+export interface SoundPlayedData {
+  conversationId: string;
+  soundId: string;
   userId: string;
 }

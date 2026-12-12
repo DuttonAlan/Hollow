@@ -2,7 +2,7 @@ namespace Hollow.Server.Infrastructure.Storage;
 
 /// <summary>
 /// Prepares uploaded images: removes their metadata and makes a thumbnail, or makes a picture for a profile or
-/// group. Only a few at a time, as decoding takes a lot of memory.
+/// group or a custom emoji. Only a few at a time, as decoding takes a lot of memory.
 /// </summary>
 public sealed class ImageProcessor : IDisposable
 {
@@ -54,6 +54,25 @@ public sealed class ImageProcessor : IDisposable
         {
             return await Task.Run(
                 () => AvatarImage.Create(input, crop) ?? throw new InvalidDataException("The image can't be decoded."),
+                ct);
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
+    /// <summary>
+    /// Makes an <see cref="EmojiImage"/> from an uploaded file. Throws <see cref="InvalidDataException"/> if it
+    /// isn't an image or is damaged or too large, and <see cref="AnimationTooLargeException"/>.
+    /// </summary>
+    public async Task<EmojiImage> CreateEmojiAsync(Stream input, CancellationToken ct)
+    {
+        await _slots.WaitAsync(ct);
+        try
+        {
+            return await Task.Run(
+                () => EmojiImage.Create(input) ?? throw new InvalidDataException("The image can't be decoded."),
                 ct);
         }
         finally

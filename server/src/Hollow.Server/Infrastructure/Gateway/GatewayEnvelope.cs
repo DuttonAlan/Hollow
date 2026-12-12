@@ -49,12 +49,18 @@ public static class GatewayEvents
     public const string UserCreated = "user.created";
     public const string UserUpdated = "user.updated";
     public const string PinUpdated = "pin.updated";
+    public const string EmojiCreated = "emoji.created";
+    public const string EmojiDeleted = "emoji.deleted";
+    public const string SoundCreated = "sound.created";
+    public const string SoundDeleted = "sound.deleted";
+    public const string SoundPlayed = "sound.played";
     public const string Pong = "pong";
     public const string Error = "error";
 
     // Client → server
     public const string Ping = "ping";
     public const string TypingStart = "typing.start";
+    public const string SoundPlay = "sound.play";
 }
 
 public sealed record HelloData(Guid ConnectionId, int HeartbeatIntervalMs);
@@ -66,6 +72,8 @@ public sealed record ReadyData(
     IReadOnlyList<Guid> OnlineUserIds,
     IReadOnlyList<UserDto> Users,
     IReadOnlyList<Guid> PinnedUserIds,
+    IReadOnlyList<CustomEmojiDto> Emoji,
+    IReadOnlyList<SoundDto> Sounds,
     long MaxAttachmentBytes);
 
 public sealed record MemberAddedData(Guid ConversationId, UserDto Member);
@@ -92,5 +100,14 @@ public sealed record CallEndedData(Guid Id, Guid ConversationId);
 public sealed record PresenceData(Guid UserId, bool IsOnline);
 
 public sealed record PinData(Guid UserId, bool IsPinned);
+
+/// <summary>
+/// Something with this ID was deleted.
+/// </summary>
+public sealed record DeletedData(Guid Id);
+
+public sealed record SoundPlayData(Guid ConversationId, Guid SoundId);
+
+public sealed record SoundPlayedData(Guid ConversationId, Guid SoundId, Guid UserId);
 
 public sealed record ErrorData(string Code, string Message);

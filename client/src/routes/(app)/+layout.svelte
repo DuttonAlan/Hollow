@@ -6,6 +6,7 @@
   import Sidebar from "#lib/components/Sidebar.svelte";
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
+  import { customEmoji } from "#lib/customEmoji.svelte.ts";
   import { find } from "#lib/find.svelte.ts";
   import { gallery } from "#lib/gallery.svelte.ts";
   import { clearImages } from "#lib/media.ts";
@@ -18,6 +19,7 @@
   import { replies } from "#lib/replies.svelte.ts";
   import { gateway } from "#lib/gateway.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
+  import { soundboard } from "#lib/soundboard.svelte.ts";
   import { typing } from "#lib/typing.svelte.ts";
   import { gatewayUrl, settings } from "#lib/settings.svelte.ts";
   import { isMuteShortcut } from "#lib/shortcuts.ts";
@@ -43,6 +45,8 @@
       pins.reset();
       gallery.reset();
       typing.reset();
+      customEmoji.reset();
+      soundboard.reset();
       clearImages();
     };
   });

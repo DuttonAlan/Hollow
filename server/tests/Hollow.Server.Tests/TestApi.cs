@@ -128,6 +128,31 @@ public static class TestApi
         return await user.Client.PutAsync(new Uri(path, UriKind.Relative), form);
     }
 
+    public static async Task<HttpResponseMessage> TryCreateEmojiAsync(
+        this TestUser user, string name, byte[] content, string fileName = "emoji.png")
+    {
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(content), "file", fileName }, { new StringContent(name), "name" } };
+        return await user.Client.PostAsync(new Uri("/emoji", UriKind.Relative), form);
+    }
+
+    public static Task<CustomEmojiDto> CreateEmojiAsync(this TestUser user, string name, byte[] content) =>
+        ReadAsync<CustomEmojiDto>(user.TryCreateEmojiAsync(name, content));
+
+    public static async Task<HttpResponseMessage> TryCreateSoundAsync(
+        this TestUser user, string name, byte[] content, string? emoji = null)
+    {
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(content), "file", "sound.wav" }, { new StringContent(name), "name" } };
+        if (emoji is not null)
+        {
+            form.Add(new StringContent(emoji), "emoji");
+        }
+
+        return await user.Client.PostAsync(new Uri("/sounds", UriKind.Relative), form);
+    }
+
+    public static Task<SoundDto> CreateSoundAsync(this TestUser user, string name, byte[] content, string? emoji = null) =>
+        ReadAsync<SoundDto>(user.TryCreateSoundAsync(name, content, emoji));
+
     public static async Task<T> ReadAsync<T>(Task<HttpResponseMessage> request)
     {
         var response = await request;

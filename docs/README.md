@@ -28,6 +28,7 @@ Why Hollow works the way it does.
 - [Connection, presence and notifications](explanation/connection-and-presence.md)
 - [Voice calls](explanation/voice-calls.md)
 - [Screen sharing](explanation/screen-sharing.md)
+- [Custom emoji and the soundboard](explanation/custom-emoji-and-soundboard.md)
 - [The desktop app](explanation/desktop-app.md): tray, start with the computer, unread badge, invite links, updates
 
 ## Adding a page
