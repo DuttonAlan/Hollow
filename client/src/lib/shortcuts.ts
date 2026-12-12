@@ -7,3 +7,11 @@ export function isMuteShortcut(e: KeyboardEvent): boolean {
   const modifier = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   return e.code === "KeyM" && modifier && e.shiftKey && !e.altKey;
 }
+
+/** Opens the search beside the conversation. */
+export const SEARCH_SHORTCUT = isMac ? "⌘F" : "Ctrl+F";
+
+export function isSearchShortcut(e: KeyboardEvent): boolean {
+  const modifier = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+  return e.code === "KeyF" && modifier && !e.shiftKey && !e.altKey;
+}

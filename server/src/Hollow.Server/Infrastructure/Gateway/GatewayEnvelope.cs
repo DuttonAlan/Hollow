@@ -37,6 +37,8 @@ public static class GatewayEvents
     public const string MessageDeleted = "message.deleted";
     public const string ReactionAdded = "reaction.added";
     public const string ReactionRemoved = "reaction.removed";
+    public const string MessagePinned = "message.pinned";
+    public const string MessageUnpinned = "message.unpinned";
     public const string TypingStarted = "typing.started";
     public const string CallStarted = "call.started";
     public const string CallParticipantJoined = "call.participant_joined";
@@ -73,6 +75,11 @@ public sealed record MemberRemovedData(Guid ConversationId, Guid UserId);
 public sealed record MessageDeletedData(Guid ConversationId, Guid Id);
 
 public sealed record ReactionData(Guid ConversationId, Guid MessageId, Guid UserId, string Emoji);
+
+/// <summary>
+/// A message was pinned (with <see cref="Pin"/>) or unpinned (without).
+/// </summary>
+public sealed record MessagePinData(Guid ConversationId, Guid MessageId, PinDto? Pin);
 
 public sealed record TypingStartData(Guid ConversationId);
 

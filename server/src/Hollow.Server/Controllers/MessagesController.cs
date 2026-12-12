@@ -12,8 +12,9 @@ namespace Hollow.Server.Controllers;
 public sealed class MessagesController(MessageService messages) : ControllerBase
 {
     [HttpGet("conversations/{conversationId:guid}/messages")]
-    public Task<MessagePage> List(Guid conversationId, Guid? before, int? limit, CancellationToken ct) =>
-        messages.ListAsync(conversationId, User.GetUserId(), before, limit, ct);
+    public Task<MessagePage> List(
+        Guid conversationId, Guid? before, Guid? after, Guid? around, int? limit, CancellationToken ct) =>
+        messages.ListAsync(conversationId, User.GetUserId(), new MessageCursor(before, after, around), limit, ct);
 
     [HttpPost("conversations/{conversationId:guid}/messages")]
     public async Task<ActionResult<MessageDto>> Send(Guid conversationId, SendMessageRequest request, CancellationToken ct)

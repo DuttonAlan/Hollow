@@ -15,6 +15,10 @@ public class HollowDbContext(DbContextOptions<HollowDbContext> options) : DbCont
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PinnedUser> PinnedUsers => Set<PinnedUser>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        // Trigram indexes for message search, see MessageConfiguration.
+        modelBuilder.HasPostgresExtension("pg_trgm");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(HollowDbContext).Assembly);
+    }
 }

@@ -3,13 +3,17 @@
   import CallBanner from "#lib/components/CallBanner.svelte";
   import CallPanel from "#lib/components/CallPanel.svelte";
   import Composer from "#lib/components/Composer.svelte";
+  import FindPanel from "#lib/components/FindPanel.svelte";
   import GroupDetails from "#lib/components/GroupDetails.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import MessageList from "#lib/components/MessageList.svelte";
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
+  import { find } from "#lib/find.svelte.ts";
+  import { pins } from "#lib/pins.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
   import { profileCard } from "#lib/profileCard.svelte.ts";
+  import { isSearchShortcut, SEARCH_SHORTCUT } from "#lib/shortcuts.ts";
   import { activeStatus, availabilityLabel, statusText } from "#lib/status.ts";
   import { filesIn, uploads } from "#lib/uploads.svelte.ts";
   import { voice } from "#lib/voice.svelte.ts";
@@ -36,6 +40,12 @@
     if (!conversation) showDetails = false;
   });
 
+  function onkeydown(e: KeyboardEvent) {
+    if (!conversation || !isSearchShortcut(e)) return;
+    e.preventDefault();
+    find.open("search");
+  }
+
   let dragging = $state(false);
   let dragEnd: ReturnType<typeof setTimeout> | undefined;
 
@@ -57,6 +67,8 @@
     if (conversation) uploads.add(conversation.id, filesIn(e.dataTransfer));
   }
 </script>
+
+<svelte:window {onkeydown} />
 
 {#if conversation}
   <!-- The button in the composer does the same for keyboards. -->
@@ -81,6 +93,24 @@
           <Icon name="call" />
         </button>
         <button
+          class:active={find.panel === "search"}
+          onclick={() => find.toggle("search")}
+          aria-label="Search"
+          aria-pressed={find.panel === "search"}
+          title="Search ({SEARCH_SHORTCUT})"
+        >
+          <Icon name="search" />
+        </button>
+        <button
+          class:active={find.panel === "pins"}
+          onclick={() => find.toggle("pins")}
+          aria-label="Pinned messages"
+          aria-pressed={find.panel === "pins"}
+          title="Pinned messages"
+        >
+          <Icon name="pin" />
+        </button>
+        <button
           onclick={() => chat.setMuted(conversation.id, !conversation.isMuted)}
           aria-label={muteLabel}
           title={muteLabel}
@@ -92,18 +122,29 @@
         {/if}
       </div>
     </header>
-    {#if voice.failure?.conversationId === conversation.id}
-      <div class="failure" role="alert">
-        <p>{voice.failure.message}</p>
-        <button onclick={() => (voice.failure = null)} aria-label="Dismiss" title="Dismiss"><Icon name="close" /></button>
+    <div class="body">
+      <div class="chat">
+        {#if voice.failure?.conversationId === conversation.id}
+          <div class="failure" role="alert">
+            <p>{voice.failure.message}</p>
+            <button onclick={() => (voice.failure = null)} aria-label="Dismiss" title="Dismiss"><Icon name="close" /></button>
+          </div>
+        {/if}
+        {#if pins.failure?.conversationId === conversation.id}
+          <div class="failure" role="alert">
+            <p>{pins.failure.message}</p>
+            <button onclick={() => (pins.failure = null)} aria-label="Dismiss" title="Dismiss"><Icon name="close" /></button>
+          </div>
+        {/if}
+        {#if inCall && voice.expanded}<CallPanel />{:else}<CallBanner conversationId={conversation.id} />{/if}
+        {#key conversation.id}
+          <MessageList {conversation} />
+          {#if conversation.kind === "group"}<GroupDetails bind:open={showDetails} {conversation} />{/if}
+          <Composer conversationId={conversation.id} placeholder="Message {chat.title(conversation)}" />
+        {/key}
       </div>
-    {/if}
-    {#if inCall && voice.expanded}<CallPanel />{:else}<CallBanner conversationId={conversation.id} />{/if}
-    {#key conversation.id}
-      <MessageList {conversation} />
-      {#if conversation.kind === "group"}<GroupDetails bind:open={showDetails} {conversation} />{/if}
-      <Composer conversationId={conversation.id} placeholder="Message {chat.title(conversation)}" />
-    {/key}
+      {#if find.panel}<FindPanel {conversation} />{/if}
+    </div>
     {#if dragging}<div class="drop">Drop files to add them to your message</div>{/if}
   </div>
 {:else if chat.loaded}
@@ -117,6 +158,19 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
+  }
+
+  .body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .chat {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
   }
 
   .drop {

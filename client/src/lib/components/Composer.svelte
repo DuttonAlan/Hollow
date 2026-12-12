@@ -34,7 +34,6 @@
   const uploaded = $derived(files.every((f) => f.status === "done"));
   const canSend = $derived((text.trim().length > 0 || files.length > 0) && uploaded && text.length <= MAX_LENGTH);
   const replyTo = $derived(replies.to(conversationId));
-  const thread = $derived(chat.threads[conversationId]);
   const typingNames = $derived(
     typing.in(conversationId).map((id) => people.get(id)?.displayName ?? chat.users[id]?.displayName ?? "Someone"),
   );
@@ -67,7 +66,7 @@
 
   // The answered message was deleted.
   $effect(() => {
-    if (replyTo && thread?.loaded && !thread.messages.some((m) => m.id === replyTo.id)) replies.cancel(conversationId);
+    if (replyTo && chat.isDeleted(replyTo.id)) replies.cancel(conversationId);
   });
 
   function send() {

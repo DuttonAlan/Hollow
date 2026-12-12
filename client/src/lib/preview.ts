@@ -12,7 +12,8 @@ export function replyPreview(reply: Reply): string {
   return plainText(reply.content) || (reply.attachmentCount === 1 ? "Attachment" : `${reply.attachmentCount} attachments`);
 }
 
-function plainText(markdown: string): string {
+/** Markdown as the text it shows. */
+export function plainText(markdown: string): string {
   return new DOMParser().parseFromString(renderMarkdown(markdown), "text/html").body.textContent.trim();
 }
 

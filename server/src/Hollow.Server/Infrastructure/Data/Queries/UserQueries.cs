@@ -17,6 +17,24 @@ public static class UserQueries
             .ToListAsync(ct);
 
     /// <summary>
+    /// Who wrote the messages, wrote the messages they answer or pinned them, including users who are no longer
+    /// members.
+    /// </summary>
+    public static Task<List<UserDto>> UsersOfMessagesAsync(
+        this HollowDbContext db, IEnumerable<MessageDto> messages, CancellationToken ct)
+    {
+        var ids = messages
+            .SelectMany(m => new[] { m.AuthorId, m.ReplyTo?.AuthorId, m.Pin?.UserId })
+            .OfType<Guid>()
+            .Distinct()
+            .ToList();
+        return db.Users.AsNoTracking()
+            .Where(u => ids.Contains(u.Id))
+            .Select(UserDto.Projection)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>
     /// The users the user pinned, in the order they were pinned.
     /// </summary>
     public static Task<List<Guid>> PinnedUserIdsAsync(this HollowDbContext db, Guid userId, CancellationToken ct) =>

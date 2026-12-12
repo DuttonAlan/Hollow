@@ -304,8 +304,9 @@
     padding: 0 var(--space-8);
   }
 
+  /* As wide as the search field below it. */
   .home {
-    padding-bottom: var(--space-8);
+    padding: 0 var(--space-16) var(--space-8);
   }
 
   .home .active :global(svg) {

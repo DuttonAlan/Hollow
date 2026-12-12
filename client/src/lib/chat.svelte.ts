@@ -1,5 +1,6 @@
 // Conversations and their messages, kept up to date by the gateway.
 // Sending is optimistic: the message shows at once and is matched to the server's copy by its nonce.
+import { SvelteSet } from "svelte/reactivity";
 import { errorMessage } from "#lib/api.ts";
 import { gateway } from "#lib/gateway.svelte.ts";
 import { session } from "#lib/session.svelte.ts";
@@ -11,6 +12,7 @@ import type {
   Message,
   MessageDeletedData,
   MessagePage,
+  MessagePinData,
   ReactionData,
   ReadyData,
   Reply,
@@ -25,7 +27,13 @@ export interface ChatMessage extends Message {
 export interface Thread {
   /** Confirmed messages in ID (= time) order, followed by unconfirmed ones. */
   messages: ChatMessage[];
+  /** There are older messages than the loaded ones. */
   hasMore: boolean;
+  /**
+   * There are newer messages than the loaded ones: the thread was opened at an older message, and new messages
+   * wait until it reaches the newest again.
+   */
+  hasNewer: boolean;
   loaded: boolean;
   loading: boolean;
   /** Messages, edits or deletions may have been missed since it was loaded. */
@@ -51,7 +59,14 @@ class Chat {
   users: Record<string, User> = $state({});
 
   /** Messages deleted while connected, so an answer or event that was already on its way can't bring one back. */
-  #deleted = new Set<string>();
+  #deleted = new SvelteSet<string>();
+  /** Per conversation, messages that arrived while its thread didn't reach the newest. */
+  #later = new Map<string, Message[]>();
+  /**
+   * Per conversation, goes up with each load that replaces the thread (`loadLatest`, `loadAround`). A load whose
+   * answer comes after a newer one started drops it.
+   */
+  #version = new Map<string, number>();
   /**
    * Per conversation, the unread messages pushed since the server's last count, and the newest message that count
    * covers. Pushed messages can arrive out of order, so each one is tracked rather than compared with the previous.
@@ -69,6 +84,8 @@ class Chat {
     gateway.on<MessageDeletedData>("message.deleted", (data) => this.#onMessageDeleted(data));
     gateway.on<ReactionData>("reaction.added", (data) => this.#applyReaction(data, true));
     gateway.on<ReactionData>("reaction.removed", (data) => this.#applyReaction(data, false));
+    gateway.on<MessagePinData>("message.pinned", (data) => this.applyPin(data));
+    gateway.on<MessagePinData>("message.unpinned", (data) => this.applyPin(data));
     gateway.on<User>("user.updated", (user) => this.#onUserUpdated(user));
   }
 
@@ -95,7 +112,7 @@ class Chat {
   }
 
   upsert(conversation: Conversation) {
-    this.#remember(conversation.members);
+    this.remember(conversation.members);
     this.#addPushedUnread(conversation);
     const i = this.conversations.findIndex((c) => c.id === conversation.id);
     if (i >= 0) this.conversations[i] = conversation;
@@ -244,31 +261,30 @@ class Chat {
     }
   }
 
+  /** Whether the message was deleted while connected. Reactive. */
+  isDeleted(messageId: string): boolean {
+    return this.#deleted.has(messageId);
+  }
+
   /**
-   * Loads older pages until the message is in the thread, for jumping to a message that a reply quotes. Returns
-   * false if it doesn't exist (anymore).
+   * Makes sure the message is in the thread, for jumping to it: if it isn't loaded, the thread is loaded around it
+   * instead. Returns false if it doesn't exist (anymore).
    */
-  async loadUntil(conversationId: string, messageId: string): Promise<boolean> {
-    const has = () => !!this.threads[conversationId]?.messages.some((m) => m.id === messageId);
-    while (!has()) {
-      const thread = this.threads[conversationId];
-      const oldest = thread?.messages.find((m) => !m.status)?.id;
-      // IDs grow with time, so once the oldest loaded message is older, it isn't coming.
-      if (!thread?.hasMore || !oldest || oldest < messageId) break;
-      await this.loadOlder(conversationId);
-      if (thread.error || thread.messages.find((m) => !m.status)?.id === oldest) break;
-    }
+  async show(conversationId: string, messageId: string): Promise<boolean> {
+    const has = () => !!this.threads[conversationId]?.messages.some((m) => m.id === messageId && !m.status);
+    if (!has()) await this.loadAround(conversationId, messageId);
     return has();
   }
 
   /**
    * Loads the newest page. If messages are loaded already, reloads back to the oldest of them, which also picks
    * up edits and deletions missed while disconnected. Beyond a few pages, older messages are dropped instead and
-   * load again on scrolling up.
+   * load again on scrolling up. A thread that doesn't reach the newest message returns to it.
    */
   async loadLatest(conversationId: string) {
     const thread = this.#thread(conversationId);
-    if (thread.loading) return;
+    if (thread.loading && !thread.hasNewer) return;
+    const version = this.#nextVersion(conversationId);
     thread.loading = true;
     thread.stale = false;
     thread.error = null;
@@ -278,15 +294,21 @@ class Chat {
       let fetched: Message[] = [];
       let hasMore = true;
       for (let i = 0; i < MAX_CATCH_UP_PAGES && hasMore; i++) {
-        const page = await this.#fetchPage(conversationId, fetched[0]?.id);
+        const cursor = fetched.length ? `before=${fetched[0].id}` : undefined;
+        const page = await this.#fetchPage(conversationId, cursor);
+        if (!this.#isCurrent(conversationId, version)) return;
         fetched = [...page.messages, ...fetched];
         hasMore = page.hasMore;
         if (!oldestKnown || fetched[0]?.id <= oldestKnown) break;
       }
 
       // Keep what isn't on the server yet and what arrived through the gateway in the meantime.
-      const arrived = thread.messages.filter((m) => m.status || !known.has(m.id));
+      const arrived: ChatMessage[] = [
+        ...thread.messages.filter((m) => m.status || !known.has(m.id)),
+        ...this.#takeLater(conversationId),
+      ];
       thread.messages = fetched.filter((m) => !this.#deleted.has(m.id));
+      thread.hasNewer = false;
       for (const message of arrived) {
         if (message.status) thread.messages.push(message);
         else this.#insert(thread, message);
@@ -294,28 +316,96 @@ class Chat {
       thread.hasMore = hasMore;
       thread.loaded = true;
     } catch (e) {
+      if (!this.#isCurrent(conversationId, version)) return;
       thread.error = errorMessage(e);
     }
-    thread.loading = false;
-    // The gateway reconnected while this was loading.
-    if (thread.stale) void this.loadLatest(conversationId);
-    else thread.stale = !!thread.error;
+    this.#finishLoad(conversationId, thread);
+    // Try again when the conversation opens next.
+    if (!thread.loading) thread.stale = !!thread.error;
+  }
+
+  /**
+   * Replaces the thread with the messages around the given one (which needn't exist anymore). Unless that reaches
+   * the newest message, newer ones load on scrolling down.
+   */
+  async loadAround(conversationId: string, messageId: string) {
+    const thread = this.#thread(conversationId);
+    const version = this.#nextVersion(conversationId);
+    thread.loading = true;
+    thread.stale = false;
+    thread.error = null;
+    try {
+      const known = new Set(thread.messages.filter((m) => !m.status).map((m) => m.id));
+      const page = await this.#fetchPage(conversationId, `around=${messageId}`);
+      if (!this.#isCurrent(conversationId, version)) return;
+      // What arrived in the meantime only belongs here if the page reaches the newest message.
+      const arrived = thread.messages.filter((m) => m.status || (!known.has(m.id) && !page.hasNewer));
+      thread.messages = page.messages.filter((m) => !this.#deleted.has(m.id));
+      thread.hasMore = page.hasMore;
+      thread.hasNewer = page.hasNewer;
+      if (!page.hasNewer) arrived.push(...this.#takeLater(conversationId));
+      for (const message of arrived) {
+        if (message.status) thread.messages.push(message);
+        else this.#insert(thread, message);
+      }
+      thread.loaded = true;
+    } catch (e) {
+      if (!this.#isCurrent(conversationId, version)) return;
+      thread.error = errorMessage(e);
+    }
+    this.#finishLoad(conversationId, thread);
   }
 
   async loadOlder(conversationId: string) {
     const thread = this.threads[conversationId];
     const oldest = thread?.messages.find((m) => !m.status);
     if (!thread?.loaded || !thread.hasMore || thread.loading || !oldest) return;
+    const version = this.#version.get(conversationId);
     thread.loading = true;
     try {
-      const page = await this.#fetchPage(conversationId, oldest.id);
+      const page = await this.#fetchPage(conversationId, `before=${oldest.id}`);
+      if (!this.#isCurrent(conversationId, version)) return;
       thread.messages = [...page.messages.filter((m) => !this.#deleted.has(m.id)), ...thread.messages];
       thread.hasMore = page.hasMore;
     } catch (e) {
+      if (!this.#isCurrent(conversationId, version)) return;
       thread.error = errorMessage(e);
-    } finally {
-      thread.loading = false;
-      if (thread.stale) void this.loadLatest(conversationId);
+    }
+    this.#finishLoad(conversationId, thread);
+  }
+
+  /** Loads the next newer page of a thread that doesn't reach the newest message. */
+  async loadNewer(conversationId: string) {
+    const thread = this.threads[conversationId];
+    const newest = thread?.messages.findLast((m) => !m.status);
+    if (!thread?.loaded || !thread.hasNewer || thread.loading || !newest) return;
+    const version = this.#version.get(conversationId);
+    thread.loading = true;
+    try {
+      const page = await this.#fetchPage(conversationId, `after=${newest.id}`);
+      if (!this.#isCurrent(conversationId, version)) return;
+      for (const message of page.messages) {
+        if (!this.#deleted.has(message.id)) this.#insert(thread, message);
+      }
+      thread.hasNewer = page.hasNewer;
+      if (!page.hasNewer) {
+        for (const message of this.#takeLater(conversationId)) this.#insert(thread, message);
+      }
+    } catch (e) {
+      if (!this.#isCurrent(conversationId, version)) return;
+      thread.error = errorMessage(e);
+    }
+    this.#finishLoad(conversationId, thread);
+  }
+
+  /** Puts the pin on the copies of the message, or takes it off. */
+  applyPin({ conversationId, messageId, pin }: MessagePinData) {
+    const copies = [
+      this.get(conversationId)?.lastMessage,
+      this.threads[conversationId]?.messages.find((m) => m.id === messageId),
+    ];
+    for (const message of copies) {
+      if (message?.id === messageId) message.pin = pin;
     }
   }
 
@@ -324,7 +414,10 @@ class Chat {
     const user = session.user;
     if (!user) return;
     const nonce = crypto.randomUUID();
-    this.#thread(conversationId).messages.push({
+    const thread = this.#thread(conversationId);
+    // What is sent shows after the newest message.
+    if (thread.hasNewer) void this.loadLatest(conversationId);
+    thread.messages.push({
       id: `local-${nonce}`,
       conversationId,
       authorId: user.id,
@@ -332,6 +425,7 @@ class Chat {
       attachments,
       replyTo: replyTo && quote(replyTo),
       reactions: [],
+      pin: null,
       createdAt: new Date().toISOString(),
       editedAt: null,
       nonce,
@@ -357,17 +451,44 @@ class Chat {
     this.threads = {};
     this.users = {};
     this.#deleted.clear();
+    this.#later.clear();
+    this.#version.clear();
     this.#unread.clear();
     this.loaded = false;
   }
 
-  async #fetchPage(conversationId: string, before?: string): Promise<MessagePage> {
-    const cursor = before ? `&before=${before}` : "";
+  /** The newest page, or the one the cursor (`before=…`, `after=…` or `around=…`) says. */
+  async #fetchPage(conversationId: string, cursor?: string): Promise<MessagePage> {
+    const query = cursor ? `&${cursor}` : "";
     const page = await session.api<MessagePage>(
-      `/conversations/${conversationId}/messages?limit=${PAGE_SIZE}${cursor}`,
+      `/conversations/${conversationId}/messages?limit=${PAGE_SIZE}${query}`,
     );
-    this.#remember(page.authors);
+    this.remember(page.authors);
     return page;
+  }
+
+  #nextVersion(conversationId: string): number {
+    const version = (this.#version.get(conversationId) ?? 0) + 1;
+    this.#version.set(conversationId, version);
+    return version;
+  }
+
+  /** No load that replaces the thread started since the one of this version. */
+  #isCurrent(conversationId: string, version: number | undefined): boolean {
+    return this.#version.get(conversationId) === version;
+  }
+
+  #finishLoad(conversationId: string, thread: Thread) {
+    thread.loading = false;
+    // The gateway reconnected while this was loading.
+    if (thread.stale) void this.loadLatest(conversationId);
+  }
+
+  /** The messages that arrived while the thread didn't reach the newest, now that it does. */
+  #takeLater(conversationId: string): Message[] {
+    const later = this.#later.get(conversationId) ?? [];
+    this.#later.delete(conversationId);
+    return later.filter((m) => !this.#deleted.has(m.id));
   }
 
   async #post(conversationId: string, nonce: string) {
@@ -396,6 +517,7 @@ class Chat {
     for (const [id, thread] of Object.entries(this.threads)) {
       if (!this.get(id)) {
         delete this.threads[id];
+        this.#later.delete(id);
         continue;
       }
       thread.stale = true;
@@ -406,7 +528,7 @@ class Chat {
   #setConversations(conversations: Conversation[]) {
     this.#unread.clear();
     for (const conversation of conversations) {
-      this.#remember(conversation.members);
+      this.remember(conversation.members);
       this.#addPushedUnread(conversation);
     }
     this.conversations = conversations;
@@ -430,7 +552,7 @@ class Chat {
   }
 
   #onMemberAdded({ conversationId, member }: MemberAddedData) {
-    this.#remember([member]);
+    this.remember([member]);
     const conversation = this.get(conversationId);
     if (conversation && !conversation.members.some((m) => m.id === member.id)) conversation.members.push(member);
   }
@@ -514,7 +636,13 @@ class Chat {
     }
 
     const thread = this.threads[message.conversationId];
-    if (thread) this.#insert(thread, message);
+    if (thread?.hasNewer) {
+      // Loads with the newer pages. The sender's copy waits there too.
+      if (message.nonce) this.discard(message.conversationId, message.nonce);
+      this.#later.set(message.conversationId, [...(this.#later.get(message.conversationId) ?? []), message]);
+    } else if (thread) {
+      this.#insert(thread, message);
+    }
   }
 
   /** Adds a confirmed message in ID order, replacing its optimistic copy. Ignores duplicates. */
@@ -535,7 +663,15 @@ class Chat {
 
   #thread(conversationId: string): Thread {
     // Read it back after adding it: only the copy in the state is reactive, not the object literal.
-    this.threads[conversationId] ??= { messages: [], hasMore: false, loaded: false, loading: false, stale: false, error: null };
+    this.threads[conversationId] ??= {
+      messages: [],
+      hasMore: false,
+      hasNewer: false,
+      loaded: false,
+      loading: false,
+      stale: false,
+      error: null,
+    };
     return this.threads[conversationId];
   }
 
@@ -554,7 +690,8 @@ class Chat {
     if (unread) unread.pushed = [];
   }
 
-  #remember(users: User[]) {
+  /** Keeps the users, e.g. the authors of messages loaded elsewhere, so their names show. */
+  remember(users: User[]) {
     for (const user of users) this.users[user.id] = user;
   }
 

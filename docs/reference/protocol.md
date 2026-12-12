@@ -116,7 +116,7 @@ A conversation:
   "ownerId": "0193…",
   "avatarId": null,
   "members": [{ "id": "0193…", "username": "alice", "displayName": "Alice", … }],
-  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "createdAt": "…", "editedAt": null, "nonce": null },
+  "lastMessage": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "createdAt": "…", "editedAt": null, "nonce": null },
   "lastActivityAt": "2026-12-10T18:00:00+00:00",
   "unreadCount": 2,
   "isMuted": false,
@@ -135,12 +135,13 @@ A conversation:
 - `attachments` on a message are its [files](#attachments), in the order the sender gave them.
 - `replyTo` on a message is the message it answers, as `{ id, authorId, content, attachmentCount }`, where `content` is only its first 200 characters. It is null if the message answers none, or if the answered message was deleted.
 - `reactions` on a message are `{ userId, emoji }` pairs, in the order they were added. Clients group them by emoji.
+- `pin` on a message is `{ userId, pinnedAt }` while it is [pinned](#pinned-messages-and-search) to its conversation: who pinned it and when. Otherwise null.
 
 | Request | Body | Response |
 |---|---|---|
 | `GET /conversations` | | 200 the caller's conversations, most recently active first |
 | `POST /conversations/direct` | `{ userId }` | 201 new conversation · 200 the existing one with that user · 400 own ID · 404 unknown user |
-| `GET /conversations/{id}/messages?before=&limit=` | | 200 `{ messages, authors, hasMore }` |
+| `GET /conversations/{id}/messages?before=&after=&around=&limit=` | | 200 `{ messages, authors, hasMore, hasNewer }` · 400 more than one of `before`, `after` and `around` |
 | `POST /conversations/{id}/messages` | `{ content, nonce, attachmentIds, replyToId }` | 201 the message |
 | `POST /conversations/{id}/read` | `{ messageId }` | 204 |
 | `POST /conversations/read` | | 204, marks all of the caller's conversations as read |
@@ -152,13 +153,27 @@ A conversation:
 | `DELETE /messages/{id}/reactions/{emoji}` | | 204, removes the caller's own |
 
 - Conversations the caller isn't a member of answer 404 on every endpoint, and so do the messages in them, even ones the caller wrote.
-- **Pagination**: `messages` holds up to `limit` (1–100, default 50) messages older than the message ID `before` (or the newest, without `before`), oldest first. To load further back, pass the first message's ID as `before` while `hasMore` is true. `authors` are the users who wrote the messages on the page, including ones who are no longer members.
+- **Pagination**: `messages` holds up to `limit` (1–100, default 50) messages, oldest first: the newest ones, or the ones older than the message ID `before`, or the ones newer than `after`, or half of them older than `around` and the rest from `around` on, which opens a conversation at a message. The IDs needn't belong to existing messages: as [time-ordered IDs](../explanation/time-ordered-ids.md), they stand for a moment. `hasMore` says whether there are older messages than the page, `hasNewer` whether there are newer ones. To load further back, pass the first message's ID as `before` while `hasMore` is true; to load forward, pass the last one's as `after` while `hasNewer` is true. `authors` are the users who wrote the messages on the page, wrote the messages they answer or pinned them, including ones who are no longer members.
 - **Sending**: `content` is trimmed and must be 1–4000 characters, or 0–4000 if there are attachments. `attachmentIds` (optional) are up to 10 files the caller uploaded and hasn't sent yet; otherwise the answer is 400 and nothing is sent. `replyToId` (optional) is a message in the same conversation that this one answers; any other ID is answered with 400. `nonce` is any string up to 64 characters that the client picks; the server doesn't store it but returns it in the response and in the `message.created` event, so the sender can match its optimistic copy whichever arrives first.
 - **Reading**: each member has a read position per conversation. `POST …/read` moves it to `messageId`, or to the newest existing message before that one if it was deleted. It never moves back. `POST /conversations/read` moves it to the newest message in every conversation of the caller. Sending a message moves the sender's position to that message.
 - **Editing** follows the same rules for `content` as sending. Saving unchanged content doesn't count as an edit. Attachments can't be changed.
 - **Deleting** removes the message, its files and its reactions for everyone and can't be undone. Replies to it stay, with `replyTo` null.
 - **Reactions**: any member can react to any message in the conversation. `{emoji}` is one URL-encoded emoji, such as `%F0%9F%91%8D` for 👍: a single character as people see it (sequences such as flags, families, keycaps and skin tones count as one), at most 32 UTF-16 code units. A user can add several different emoji to a message, each once, and a message can have at most 20 different emoji. Adding one that is there already or removing one that isn't changes nothing and answers 204 without an event.
 - Content is markdown, rendered by the client. A **mention** is `@` and a username, such as `@alice`, at the start of the text or after a character that isn't a letter, digit, `.`, `_`, `-` or `@`. Usernames never change, so the text stays valid; clients show known users by their display name. The server treats mentions as plain text.
+
+### Pinned messages and search
+
+Any member can pin any message to its conversation, so that it is easy to find again, and unpin any pinned one. A conversation can have at most 50 pinned messages. Deleting a message also removes its pin.
+
+| Request | Body | Response |
+|---|---|---|
+| `GET /conversations/{id}/pins` | | 200 `{ messages, users }` |
+| `PUT /messages/{id}/pin` | | 204 · 400 the conversation has 50 pinned messages |
+| `DELETE /messages/{id}/pin` | | 204 |
+| `GET /search/messages?q=&conversationId=&before=&limit=` | | 200 `{ messages, users, hasMore }` · 400 no words, more than 200 characters or more than 10 words |
+
+- **Pinned messages**: the list holds them, most recently pinned first. `users` are the users who wrote them, wrote the messages they answer or pinned them. Pinning a message that is pinned already (which keeps who pinned it first) or unpinning one that isn't changes nothing and answers 204 without an event.
+- **Search**: `q` is split into words at spaces, and a message matches when each word appears in its text or in the name of one of its files, in any case and also inside longer words: `voice` finds "Invoice.pdf". Markdown counts as text. Without `conversationId` it searches all of the caller's conversations, with it only that one (404 if the caller isn't a member). `messages` holds up to `limit` (1–50, default 25) matches, newest first; while `hasMore` is true, pass the last one's ID as `before` for older ones. `users` are the users who wrote them or the messages they answer.
 
 ### Attachments
 
@@ -311,7 +326,7 @@ Someone left a group or was removed. Sent to the remaining members and to that u
 A message was sent in one of the user's conversations, by anyone including the user. `data` is the message, with the sender's `nonce`. Sent to every member's connections, so the sender's other devices see it too.
 
 ```json
-{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
+{ "type": "message.created", "data": { "id": "0193…", "conversationId": "0193…", "authorId": "0193…", "content": "hi", "attachments": [], "replyTo": null, "reactions": [], "pin": null, "createdAt": "…", "editedAt": null, "nonce": "4f9c…" } }
 ```
 
 #### `message.updated`
@@ -332,6 +347,14 @@ A member added or removed a reaction. Sent to every member's connections, the re
 
 ```json
 { "type": "reaction.added", "data": { "conversationId": "0193…", "messageId": "0193…", "userId": "0193…", "emoji": "👍" } }
+```
+
+#### `message.pinned`, `message.unpinned`
+
+A member pinned or unpinned a message. `pin` is the message's new [`pin`](#pinned-messages-and-search), null for `message.unpinned`. Sent to every member's connections, the pinning user's too.
+
+```json
+{ "type": "message.pinned", "data": { "conversationId": "0193…", "messageId": "0193…", "pin": { "userId": "0193…", "pinnedAt": "…" } } }
 ```
 
 #### `typing.started`

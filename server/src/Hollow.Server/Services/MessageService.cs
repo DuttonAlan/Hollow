@@ -21,42 +21,79 @@ public sealed class MessageService(HollowDbContext db, ConnectionRegistry gatewa
     public const int MaxPageSize = 100;
 
     /// <summary>
-    /// Messages before the <paramref name="before"/> message ID (or the newest), oldest first, with the authors of
-    /// these messages and of the ones they answer.
+    /// A page of messages, oldest first: the newest ones, the ones just before <paramref name="before"/> or just
+    /// after <paramref name="after"/>, or as many before <paramref name="around"/> as from it on. The cursors are
+    /// message IDs and needn't exist anymore. Comes with the users the messages show.
     /// </summary>
-    public async Task<MessagePage> ListAsync(Guid conversationId, Guid userId, Guid? before, int? limit, CancellationToken ct)
+    public async Task<MessagePage> ListAsync(
+        Guid conversationId, Guid userId, MessageCursor cursor, int? limit, CancellationToken ct)
     {
+        if (new[] { cursor.Before, cursor.After, cursor.Around }.Count(c => c is not null) > 1)
+        {
+            throw new ValidationException("before", "Use only one of before, after and around.");
+        }
+
         if (!await db.IsMemberAsync(conversationId, userId, ct))
         {
             throw new NotFoundException();
         }
 
         var take = Math.Clamp(limit ?? DefaultPageSize, 1, MaxPageSize);
-        var query = db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId);
-        if (before is { } cursor)
+        // IDs are UUIDv7, so "older than the cursor" is "smaller ID".
+        var messages = db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId);
+        List<MessageDto> page;
+        bool hasMore, hasNewer;
+        if (cursor.After is { } after)
         {
-            // IDs are UUIDv7, so "older than the cursor" is "smaller ID".
-            query = query.Where(m => m.Id.CompareTo(cursor) < 0);
+            (page, hasNewer) = await NewerAsync(messages.Where(m => m.Id.CompareTo(after) > 0), take, ct);
+            hasMore = page.Count > 0
+                ? await messages.AnyAsync(m => m.Id.CompareTo(page[0].Id) < 0, ct)
+                : await messages.AnyAsync(m => m.Id.CompareTo(after) <= 0, ct);
+        }
+        else if (cursor.Around is { } around)
+        {
+            var (older, olderHasMore) = await OlderAsync(messages.Where(m => m.Id.CompareTo(around) < 0), take / 2, ct);
+            var (newer, newerHasMore) = await NewerAsync(messages.Where(m => m.Id.CompareTo(around) >= 0), take - (take / 2), ct);
+            (page, hasMore, hasNewer) = ([.. older, .. newer], olderHasMore, newerHasMore);
+        }
+        else
+        {
+            var before = cursor.Before;
+            (page, hasMore) = await OlderAsync(
+                before is { } b ? messages.Where(m => m.Id.CompareTo(b) < 0) : messages, take, ct);
+            var last = page.Count > 0 ? page[^1].Id : before;
+            hasNewer = last is { } l && await messages.AnyAsync(m => m.Id.CompareTo(l) > 0, ct);
         }
 
-        var newestFirst = await query
+        return new MessagePage(page, await db.UsersOfMessagesAsync(page, ct), hasMore, hasNewer);
+    }
+
+    /// <summary>
+    /// The newest <paramref name="take"/> of the messages, oldest first, and whether there are older ones.
+    /// </summary>
+    private static async Task<(List<MessageDto> Page, bool HasMore)> OlderAsync(
+        IQueryable<Message> messages, int take, CancellationToken ct)
+    {
+        var newestFirst = await messages
             .OrderByDescending(m => m.Id)
             .Take(take + 1)
             .Select(MessageDto.Projection)
             .ToListAsync(ct);
+        return ([.. newestFirst.Take(take).Reverse()], newestFirst.Count > take);
+    }
 
-        var hasMore = newestFirst.Count > take;
-        var page = newestFirst.Take(take).Reverse().ToList();
-
-        var authorIds = page.Select(m => m.AuthorId)
-            .Concat(page.Select(m => m.ReplyTo?.AuthorId).OfType<Guid>())
-            .Distinct()
-            .ToList();
-        var authors = await db.Users.AsNoTracking()
-            .Where(u => authorIds.Contains(u.Id))
-            .Select(UserDto.Projection)
+    /// <summary>
+    /// The oldest <paramref name="take"/> of the messages, and whether there are newer ones.
+    /// </summary>
+    private static async Task<(List<MessageDto> Page, bool HasMore)> NewerAsync(
+        IQueryable<Message> messages, int take, CancellationToken ct)
+    {
+        var oldestFirst = await messages
+            .OrderBy(m => m.Id)
+            .Take(take + 1)
+            .Select(MessageDto.Projection)
             .ToListAsync(ct);
-        return new MessagePage(page, authors, hasMore);
+        return ([.. oldestFirst.Take(take)], oldestFirst.Count > take);
     }
 
     /// <summary>

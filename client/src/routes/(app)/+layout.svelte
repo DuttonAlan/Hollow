@@ -6,10 +6,12 @@
   import Sidebar from "#lib/components/Sidebar.svelte";
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
+  import { find } from "#lib/find.svelte.ts";
   import { clearImages } from "#lib/media.ts";
   import { uploads } from "#lib/uploads.svelte.ts";
   import { notifications } from "#lib/notifications.ts";
   import { people } from "#lib/people.svelte.ts";
+  import { pins } from "#lib/pins.svelte.ts";
   import { presence } from "#lib/presence.svelte.ts";
   import { profileCard } from "#lib/profileCard.svelte.ts";
   import { replies } from "#lib/replies.svelte.ts";
@@ -36,6 +38,8 @@
       notifications.reset();
       uploads.reset();
       replies.reset();
+      find.reset();
+      pins.reset();
       typing.reset();
       clearImages();
     };
