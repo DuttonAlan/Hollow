@@ -28,6 +28,12 @@ In environment variables, `__` separates nested keys: `Auth:SigningKey` becomes 
 | `Auth:RefreshRetrySeconds` | `300` | How long a used refresh token works again if its successor is unused. `0` turns this off |
 | `Auth:RateLimitPerMinute` | `30` | Requests per minute and client IP to `/auth/*` |
 
+### Invites
+
+| Setting | Default | Description |
+|---|---|---|
+| `Invites:DownloadUrl` | `https://github.com/DuttonAlan/Hollow/releases/latest` | Where the [invite link page](protocol.md#invite-links) sends people who don't have Hollow yet. An `http://` or `https://` address |
+
 ### Attachments
 
 | Setting | Default | Description |

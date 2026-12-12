@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<!-- The page behind an invite link, rendered by InvitePage.cs, which fills in the placeholders. Colors, sizes and the logo
+     follow the desktop app (client/src/lib/styles/appearances.css, client/static/logo.svg). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Join Hollow</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #111111;
+    --surface: #1a1a1a;
+    --surface-2: #212121;
+    --text: #e8e8e8;
+    --text-2: #a8a8a8;
+    --line: #2d2d2d;
+    --line-strong: #3e3e3e;
+    --accent: #62b1be;
+    --accent-fill: #07424a;
+    --accent-fill-hover: #0b5863;
+    --on-accent-fill: #ffffff;
+    --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --bg: #f7f7f7;
+      --surface: #ffffff;
+      --surface-2: #f1f1f1;
+      --text: #1b1b1b;
+      --text-2: #5f5f5f;
+      --line: #e3e3e3;
+      --line-strong: #cfcfcf;
+      --accent: #07424a;
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Rubik Variable", Rubik, system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 16px;
+    line-height: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  main {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+    max-width: 400px;
+    padding: 32px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 20px;
+    line-height: 32px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  h1 {
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .text,
+  .small {
+    color: var(--text-2);
+  }
+
+  .small {
+    font-size: 13px;
+    line-height: 16px;
+  }
+
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding: 0 16px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    color: var(--text);
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .button:hover {
+    background: var(--hover);
+  }
+
+  .button.primary {
+    border-color: var(--accent-fill);
+    background: var(--accent-fill);
+    color: var(--on-accent-fill);
+  }
+
+  .button.primary:hover {
+    border-color: var(--accent-fill-hover);
+    background: var(--accent-fill-hover);
+  }
+
+  .button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .manual {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 16px;
+    border-radius: 8px;
+    background: var(--surface-2);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 16px;
+  }
+
+  dt {
+    color: var(--text-2);
+  }
+
+  dd {
+    overflow-wrap: anywhere;
+    font-weight: 500;
+  }
+
+  code {
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  }
+
+  [hidden] {
+    display: none;
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <svg width="48" height="48" viewBox="0 0 1024 1024" aria-hidden="true">
+      <rect width="1024" height="1024" rx="228" fill="#07424a"/>
+      <clipPath id="hollow-body"><path d="M300 400C290 226 338 150 486 142C512 140 540 140 566 143C694 154 734 232 740 372C746 494 744 592 786 682C812 734 850 766 890 782C838 826 758 822 706 780C700 832 668 878 610 898C604 850 584 812 548 788C524 838 478 876 416 886C424 838 412 800 384 772C356 800 318 814 276 812C306 700 308 560 300 400Z"/></clipPath>
+      <g transform="translate(-52 -8)">
+        <path d="M340 700H740L790 800C700 850 560 806 470 846C430 830 380 826 340 780Z" fill="#02242a"/>
+        <path d="M300 400C290 226 338 150 486 142C512 140 540 140 566 143C694 154 734 232 740 372C746 494 744 592 786 682C812 734 850 766 890 782C838 826 758 822 706 780C700 832 668 878 610 898C604 850 584 812 548 788C524 838 478 876 416 886C424 838 412 800 384 772C356 800 318 814 276 812C306 700 308 560 300 400Z" fill="#f4fbfa"/>
+        <g clip-path="url(#hollow-body)" fill="#b3dad6">
+          <path d="M640 120C706 250 646 420 662 560C674 660 700 730 706 780L760 900H960V100Z"/>
+          <path d="M548 788C560 720 556 660 528 590C590 660 614 770 610 898H560Z"/>
+          <path d="M384 772C392 720 388 680 368 628C418 690 434 780 416 886H390Z"/>
+        </g>
+        <path d="M362 396C376 366 400 350 422 351C446 353 455 392 456 440C457 498 438 533 408 534C376 535 355 502 351 460C349 436 352 416 362 396ZM526 345C560 341 594 364 608 402C615 422 618 444 617 466C614 508 592 536 560 536C525 536 506 500 505 446C504 392 508 348 526 345Z" fill="#02242a"/>
+      </g>
+    </svg>
+    Hollow
+  </div>
+
+  <h1>You're invited to <span id="server-name">a Hollow server</span></h1>
+  <p class="text">Hollow is a chat and voice app for friends. Open the invite in Hollow to create your account.</p>
+
+  <div class="actions">
+    <a class="button primary" id="open" hidden>Open in Hollow</a>
+    <a class="button" href="{{downloadUrl}}">Download Hollow</a>
+  </div>
+  <p class="small">New to Hollow? Download and install it for macOS or Windows, then open the invite again.</p>
+
+  <div class="manual">
+    <p class="small">Or connect by hand, with this address and code:</p>
+    <dl>
+      <dt>Server</dt>
+      <dd id="server-address">This page's address, up to /invite</dd>
+      <dt>Code</dt>
+      <dd><code id="code">{{code}}</code></dd>
+    </dl>
+  </div>
+</main>
+<script nonce="{{nonce}}">
+  // The server's address is this page's, up to /invite: that is the address the invite was shared with, also behind a
+  // proxy or under a path.
+  const server = location.href.replace(/\/invite\/[^/?#]+\/?([?#].*)?$/, "");
+  const code = document.getElementById("code").textContent;
+
+  const open = document.getElementById("open");
+  open.href = `hollow://invite?server=${encodeURIComponent(server)}&code=${encodeURIComponent(code)}`;
+  open.hidden = false;
+
+  document.getElementById("server-name").textContent = location.host;
+  document.getElementById("server-address").textContent = server;
+</script>
+</body>
+</html>

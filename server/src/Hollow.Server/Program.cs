@@ -1,5 +1,6 @@
 using Hollow.Server.Contracts;
 using Hollow.Server.Controllers.Filters;
+using Hollow.Server.Controllers.Pages;
 using Hollow.Server.Infrastructure.Auth;
 using Hollow.Server.Infrastructure.Data;
 using Hollow.Server.Infrastructure.Gateway;
@@ -17,6 +18,7 @@ builder.Services.AddHollowAuth(builder.Configuration);
 builder.Services.AddFileStorage(builder.Configuration);
 builder.Services.AddLiveKit(builder.Configuration);
 builder.Services.AddHollowServices();
+builder.Services.AddInvitePage(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers(o => o.Filters.Add<ServiceExceptionFilter>())
     .AddJsonOptions(o =>

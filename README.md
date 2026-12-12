@@ -58,7 +58,7 @@ On a server without accounts, the log shows a bootstrap invite code:
 warn: Hollow.Server.Services.Background.BootstrapInvite[…] No accounts yet. Register the first (admin) account with invite code K7QF-M2XA-9PRT
 ```
 
-Register with it in the client to become the admin, then create invites for friends under **Settings → Invites**. Each code works once.
+Register with it in the client to become the admin, then create invites for friends under **Settings → Invites**, which copies a link to send them. The link opens Hollow with the server and code filled in, or offers the download. Each invite works once.
 
 Uploaded files are stored in `server/src/Hollow.Server/storage/`, see [`Attachments:Path`](docs/reference/configuration.md#attachments).
 

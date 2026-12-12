@@ -3,7 +3,9 @@
   import Icon from "#lib/components/Icon.svelte";
   import SettingsHeader from "#lib/components/SettingsHeader.svelte";
   import { formatFullTime } from "#lib/format.ts";
+  import { inviteLinkUrl } from "#lib/inviteLinks.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
+  import { settings } from "#lib/settings.svelte.ts";
   import type { Invite } from "#lib/types.ts";
 
   const expiryOptions = [
@@ -33,7 +35,7 @@
     try {
       const invite = await session.api<Invite>("/invites", { method: "POST", body: { expiresInHours } });
       invites = [invite, ...invites];
-      await copy(invite.code);
+      await copy(invite);
     } catch (e) {
       error = errorMessage(e);
     }
@@ -48,16 +50,20 @@
     }
   }
 
-  async function copy(code: string) {
-    await navigator.clipboard.writeText(code);
-    copied = code;
+  // The link, which opens Hollow with this server and the code filled in. Its page shows the code too.
+  async function copy(invite: Invite) {
+    await navigator.clipboard.writeText(inviteLinkUrl(settings.serverUrl, invite.code));
+    copied = invite.id;
     setTimeout(() => {
-      if (copied === code) copied = null;
+      if (copied === invite.id) copied = null;
     }, 2000);
   }
 </script>
 
-<SettingsHeader title="Invites" description="Each code creates one account. New codes are copied to the clipboard." />
+<SettingsHeader
+  title="Invites"
+  description="An invite link opens Hollow with this server and its code filled in. Each one creates one account. New links are copied to the clipboard."
+/>
 
 {#if session.user?.isAdmin}
   <section>
@@ -76,8 +82,8 @@
           <li>
             <code>{invite.code}</code>
             <span class="hint">{invite.expiresAt ? `Expires ${formatFullTime(invite.expiresAt)}` : "Never expires"}</span>
-            <button class="icon" onclick={() => copy(invite.code)} aria-label="Copy {invite.code}" title="Copy">
-              {#if copied === invite.code}<span class="copied">Copied</span>{:else}<Icon name="copy" />{/if}
+            <button class="icon" onclick={() => copy(invite)} aria-label="Copy link for {invite.code}" title="Copy link">
+              {#if copied === invite.id}<span class="copied">Copied</span>{:else}<Icon name="copy" />{/if}
             </button>
             <button class="icon" onclick={() => remove(invite)} aria-label="Delete {invite.code}" title="Delete">
               <Icon name="trash" />

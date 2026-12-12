@@ -20,6 +20,20 @@ The Dock icon on macOS shows the number of unread messages in conversations that
 
 Muted conversations still have unread counts in the app, but they don't add to the badge, the same as they don't notify.
 
+## Invite links
+
+An admin copies an invite as a link, `https://<server>/invite/<code>`, from **Settings → Invites**. The link points at a page on the Hollow server rather than straight at the app: chat apps and mail make `https://` links clickable but usually not custom schemes, and a page can help someone who doesn't have Hollow yet. Its button opens `hollow://invite?…` with the server's address and the code, and it also links to the download and shows both for typing in. The format is in the [protocol reference](../reference/protocol.md#invite-links).
+
+The installers register `hollow://` with the system (`tauri-plugin-deep-link`). The link takes Hollow to the register form for that server with the code filled in. What happens first depends on where the app is:
+
+- **Signed out**: it switches to the link's server at once, and a saved session there signs in instead.
+- **Signed in to that server**: nothing more; the window comes to the front.
+- **Signed in to another server**: it asks first, because Hollow is signed in to one server at a time and switching signs out of the current one.
+
+Windows starts a new Hollow for each link. `tauri-plugin-single-instance` hands the link to the Hollow that is already running and quits the new one, so there is never a second copy. On macOS the running app gets the link directly. Either way, a hidden window comes back.
+
+A development build on Windows registers `hollow://` for itself when it starts, so links open the development build until Hollow is installed again. On macOS only a bundled app can receive links, the same as for microphone permissions: build one with `npm run tauri build -- --bundles app`.
+
 ## Updates
 
 Installed apps update themselves with Tauri's updater. They look for a new version when they start and every six hours, and **Settings → App** can check at once. A new version is downloaded in the background, and then the sidebar offers to restart Hollow with it. Restarting is the user's choice and isn't offered during a call, so an update never cuts one off. On Windows the installer runs without questions and starts Hollow again.
