@@ -22,5 +22,14 @@ public static class InviteCodes
         return chars.Length == Length ? Format(new string(chars)) : new string(chars);
     }
 
+    /// <summary>
+    /// Whether a normalized code has the shape of one this server gives out. Says nothing about whether it exists.
+    /// </summary>
+    public static bool IsWellFormed(string code) =>
+        code.Length == Length + 2
+        && code[4] == '-'
+        && code[9] == '-'
+        && code.Where(c => c != '-').All(c => Alphabet.Contains(c, StringComparison.Ordinal));
+
     private static string Format(string raw) => $"{raw[..4]}-{raw[4..8]}-{raw[8..]}";
 }

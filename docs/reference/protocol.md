@@ -92,6 +92,18 @@ A user, as everyone sees them. The current user (`GET /users/me`, `user` in toke
 | `POST /invites` | `{ expiresInHours }` (1–720, default 168) | 201 `{ id, code, createdAt, expiresAt }` |
 | `DELETE /invites/{id}` | | 204 · 404 unknown or already used |
 
+### Invite links
+
+An invite is shared as a link to the server: `https://<server>/invite/<code>`.
+
+| Request | Response |
+|---|---|
+| `GET /invite/{code}` | 200 HTML page · 404 if the code doesn't have the shape of an invite code |
+
+- No sign-in. The code is normalized like at registration, but not looked up: the page looks the same for a used or expired code, and registering tells.
+- The page offers to open Hollow with `hollow://invite?server=<server>&code=<code>`, both URL-encoded. `server` is the page's own address up to `/invite`, so it is the address the link was shared with. It also links to [`Invites:DownloadUrl`](configuration.md#invites) and shows the address and code for typing them in.
+- It is sent with `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `X-Robots-Tag: noindex` and a Content-Security-Policy that only runs its own script.
+
 ### Conversations and messages
 
 A conversation:

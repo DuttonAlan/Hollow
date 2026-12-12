@@ -58,3 +58,8 @@ export function listNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
+
+/** A server address as people say it: without http(s)://. */
+export function formatServer(url: string): string {
+  return url.replace(/^https?:\/\//i, "");
+}

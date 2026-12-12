@@ -7,6 +7,9 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onMount } from "svelte";
   import { applyAppearance } from "#lib/appearance.ts";
+  import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
+  import { formatServer } from "#lib/format.ts";
+  import { inviteLinks } from "#lib/inviteLinks.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import { hasSavedServer, settings } from "#lib/settings.svelte.ts";
   import { updates } from "#lib/updates.svelte.ts";
@@ -21,6 +24,17 @@
   onMount(() => {
     void session.restore();
     updates.start();
+    void inviteLinks.start();
+  });
+
+  // An invite link for the server the user is signed in to needs nothing: Hollow is in front already. Signed out, it
+  // switches at once; signed in to another server, it asks first, because that signs the user out there.
+  const invite = $derived(session.status === "loading" ? null : inviteLinks.pending);
+  const confirmingInvite = $derived(invite !== null && session.status !== "signedOut" && invite.server !== settings.serverUrl);
+  $effect(() => {
+    if (!invite || confirmingInvite) return;
+    if (session.status === "signedOut") void inviteLinks.accept();
+    else inviteLinks.dismiss();
   });
 
   // Signed-out users only see the server, login and register screens; signed-in users never do.
@@ -65,6 +79,16 @@
 {:else if (session.status === "signedIn") !== signedOutRoute}
   {@render children()}
 {/if}
+
+<ConfirmDialog
+  bind:open={() => confirmingInvite, (open) => {
+    if (!open) inviteLinks.dismiss();
+  }}
+  title="Join {formatServer(invite?.server ?? '')}?"
+  text="Opening this invite signs you out of {formatServer(settings.serverUrl)}. You can switch back under Settings → Connection."
+  action="Join"
+  onconfirm={() => inviteLinks.accept()}
+/>
 
 <style>
   .splash {

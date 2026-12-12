@@ -1,15 +1,27 @@
 <script lang="ts">
   import { ApiError, errorMessage } from "#lib/api.ts";
+  import { inviteLinks } from "#lib/inviteLinks.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
   import ServerBadge from "../ServerBadge.svelte";
 
-  let inviteCode = $state("");
+  // Filled in when the form was opened from an invite link; then the username is the first field to type in.
+  const linkCode = inviteLinks.takeCode();
+  let inviteCode = $state(linkCode ?? "");
+  let fromLink = $state(linkCode !== null);
   let username = $state("");
   let displayName = $state("");
   let password = $state("");
   let fieldErrors = $state<Record<string, string[]>>({});
   let error = $state<string | null>(null);
   let busy = $state(false);
+
+  // A link opened while this form is already showing.
+  $effect(() => {
+    const code = inviteLinks.takeCode();
+    if (!code) return;
+    inviteCode = code;
+    fromLink = true;
+  });
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -52,14 +64,16 @@
       spellcheck="false"
       aria-invalid={fieldErrors.inviteCode ? "true" : undefined}
       required
-      autofocus
+      autofocus={!fromLink}
     />
-    {@render fieldError("inviteCode")}
+    {@render fieldError("inviteCode", fromLink ? "From your invite link." : undefined)}
   </div>
   <div class="field">
     <label for="username">Username</label>
+    <!-- svelte-ignore a11y_autofocus -->
     <input
       id="username"
+      autofocus={fromLink}
       bind:value={username}
       autocomplete="username"
       autocapitalize="off"

@@ -21,6 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Controllers/Pages/InvitePage.html" LogicalName="Hollow.Server.Controllers.Pages.InvitePage.html" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Hollow.Server.Tests" />
   </ItemGroup>
 

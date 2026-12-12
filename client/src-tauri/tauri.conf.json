@@ -39,6 +39,11 @@
     ]
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["hollow"]
+      }
+    },
     "updater": {
       "pubkey": "",
       "endpoints": [
