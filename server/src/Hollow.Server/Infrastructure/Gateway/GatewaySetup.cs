@@ -12,6 +12,7 @@ public static class GatewaySetup
         services.AddSingleton<PresenceTracker>();
         services.AddHostedService(s => s.GetRequiredService<PresenceTracker>());
         services.AddSingleton<TypingRelay>();
+        services.AddSingleton<SoundboardRelay>();
         services.AddSingleton<GatewayHandler>();
         return services;
     }

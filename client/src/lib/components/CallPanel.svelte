@@ -4,6 +4,7 @@
   import { profileCard } from "#lib/profileCard.svelte.ts";
   import { screens } from "#lib/screens.svelte.ts";
   import { session } from "#lib/session.svelte.ts";
+  import { soundboard } from "#lib/soundboard.svelte.ts";
   import { voice, type VoiceParticipant } from "#lib/voice.svelte.ts";
   import AudioDevices from "./AudioDevices.svelte";
   import Avatar from "./Avatar.svelte";
@@ -14,9 +15,12 @@
   import MuteButton from "./MuteButton.svelte";
   import ScreenStage from "./ScreenStage.svelte";
   import ShareButton from "./ShareButton.svelte";
+  import SoundboardPicker from "./SoundboardPicker.svelte";
 
   // The call this client is in: who is there, who speaks or is muted, and the controls.
   let choosingDevices = $state(false);
+  /** Where the soundboard button is, while the soundboard is open. */
+  let soundboardAnchor = $state<DOMRect | null>(null);
 
   const call = $derived(voice.conversationId ? calls.get(voice.conversationId) : undefined);
   const status = $derived(
@@ -88,12 +92,27 @@
 
   <p role="status">{status}</p>
   {#if screens.sharing}<p role="status">You're sharing your screen.</p>{/if}
+  {#if soundboard.lastPlayed}
+    {@const { userId, sound } = soundboard.lastPlayed}
+    <p role="status">
+      {userId === session.user?.id ? "You" : displayName(userId)} played {sound.emoji ? `${sound.emoji} ` : ""}{sound.name}
+    </p>
+  {/if}
   {#if screens.error}<p class="error" role="alert">{screens.error}</p>{/if}
   {#if voice.deviceError}<p class="error" role="alert">{voice.deviceError}</p>{/if}
 
   <div class="controls">
     <MuteButton />
     <ShareButton />
+    <button
+      class="soundboard"
+      onclick={(e) => (soundboardAnchor = e.currentTarget.getBoundingClientRect())}
+      aria-label="Soundboard"
+      title="Soundboard"
+      aria-haspopup="dialog"
+    >
+      <Icon name="music" />
+    </button>
     <button
       class="devices"
       onclick={() => (choosingDevices = true)}
@@ -105,6 +124,10 @@
     <LeaveCallButton />
   </div>
 </section>
+
+{#if soundboardAnchor}
+  <SoundboardPicker anchor={soundboardAnchor} onclose={() => (soundboardAnchor = null)} />
+{/if}
 
 <Dialog bind:open={choosingDevices} title="Microphone and speakers">
   <AudioDevices />
@@ -256,6 +279,7 @@
     gap: var(--space-8);
   }
 
+  .soundboard,
   .devices,
   .icon {
     display: inline-flex;
@@ -265,6 +289,7 @@
     background: none;
   }
 
+  .soundboard,
   .devices {
     flex: 1;
     min-width: var(--space-64);
@@ -276,6 +301,7 @@
     color: var(--text-2);
   }
 
+  .soundboard:hover,
   .devices:hover,
   .icon:hover {
     background: var(--hover);

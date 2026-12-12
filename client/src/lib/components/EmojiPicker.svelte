@@ -1,14 +1,19 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { customEmoji } from "#lib/customEmoji.svelte.ts";
   import { loadEmoji, recentEmoji, searchEmoji, type Emoji, type EmojiGroup } from "#lib/emoji.svelte.ts";
+  import EmojiGlyph from "./EmojiGlyph.svelte";
 
   // Emoji to pick from, above or below what opened it. A modal dialog: picking, Escape or a click outside closes it.
+  // The server's own emoji come first, as `:name:`, unless `custom` is false.
   let {
     anchor,
     label = "Emoji",
+    custom = true,
     onpick,
     onclose,
-  }: { anchor: DOMRect; label?: string; onpick: (emoji: string) => void; onclose: () => void } = $props();
+  }: { anchor: DOMRect; label?: string; custom?: boolean; onpick: (emoji: string) => void; onclose: () => void } =
+    $props();
 
   const WIDTH = 352;
   const HEIGHT = 400;
@@ -20,9 +25,22 @@
   let hovered = $state<Emoji | null>(null);
   let failed = $state(false);
 
-  const results = $derived(query.trim() ? searchEmoji(groups, query) : null);
+  const serverEmoji = $derived<Emoji[]>(
+    custom ? customEmoji.all.map((e) => ({ emoji: `:${e.name}:`, label: `:${e.name}:`, tags: e.name.split("_") })) : [],
+  );
+  const results = $derived(
+    query.trim() ? searchEmoji([{ label: "This server", emoji: serverEmoji }, ...groups], query) : null,
+  );
   /** Names for the recently used ones, which are only stored as characters. */
-  const byEmoji = $derived(new Map(groups.flatMap((g) => g.emoji.map((e) => [e.emoji, e] as const))));
+  const byEmoji = $derived(
+    new Map([...serverEmoji, ...groups.flatMap((g) => g.emoji)].map((e) => [e.emoji, e] as const)),
+  );
+  /** Custom ones only while they exist, and only where they can be used. */
+  const recent = $derived(
+    recentEmoji.shown
+      .filter((e) => !customEmoji.isWritten(e) || (custom && customEmoji.parse(e)))
+      .map((e) => byEmoji.get(e) ?? { emoji: e, label: e, tags: [] }),
+  );
 
   // Above the anchor if it fits (the composer is at the bottom), otherwise below; right-aligned with it.
   const left = $derived(Math.max(GAP, Math.min(anchor.right - WIDTH, window.innerWidth - WIDTH - GAP)));
@@ -72,7 +90,7 @@
         onclick={() => pick(item.emoji)}
         onmouseenter={() => (hovered = item)}
         onfocus={() => (hovered = item)}
-        aria-label={item.label}>{item.emoji}</button
+        aria-label={item.label}><EmojiGlyph emoji={item.emoji} /></button
       >
     {/each}
   </div>
@@ -105,8 +123,14 @@
       {:else}
         <section>
           <h3>Recently used</h3>
-          {@render grid(recentEmoji.shown.map((e) => byEmoji.get(e) ?? { emoji: e, label: e, tags: [] }))}
+          {@render grid(recent)}
         </section>
+        {#if serverEmoji.length > 0}
+          <section>
+            <h3>This server</h3>
+            {@render grid(serverEmoji)}
+          </section>
+        {/if}
         {#each groups as group (group.label)}
           <section>
             <h3>{group.label}</h3>
@@ -116,7 +140,7 @@
       {/if}
     </div>
     <p class="footer" aria-hidden="true">
-      {#if hovered}<span class="preview">{hovered.emoji}</span>{hovered.label}{/if}
+      {#if hovered}<span class="preview"><EmojiGlyph emoji={hovered.emoji} /></span>{hovered.label}{/if}
     </p>
   </div>
 </dialog>

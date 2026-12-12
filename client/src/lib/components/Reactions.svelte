@@ -2,6 +2,7 @@
   import { chat } from "#lib/chat.svelte.ts";
   import { people } from "#lib/people.svelte.ts";
   import type { Message } from "#lib/types.ts";
+  import EmojiGlyph from "./EmojiGlyph.svelte";
   import Icon from "./Icon.svelte";
 
   // A message's reactions, one chip per emoji in the order they were first added. A chip adds or removes the user's
@@ -32,7 +33,7 @@
         aria-label="{who(emoji, userIds)}. {mine ? 'Remove yours' : 'Add yours'}"
         onclick={() => chat.toggleReaction(message, emoji)}
       >
-        <span class="emoji">{emoji}</span>{userIds.length}
+        <span class="emoji"><EmojiGlyph {emoji} /></span>{userIds.length}
       </button>
     {/each}
     <button

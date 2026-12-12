@@ -21,6 +21,8 @@ public static class ServiceSetup
         services.AddScoped<AttachmentService>();
         services.AddScoped<AttachmentCleaner>();
         services.AddScoped<CallService>();
+        services.AddScoped<CustomEmojiService>();
+        services.AddScoped<SoundService>();
 
         services.AddHostedService<BootstrapInvite>();
         services.AddHostedService<UnsentAttachmentsJob>();

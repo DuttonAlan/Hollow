@@ -149,7 +149,7 @@ A conversation:
 | `POST /conversations/{id}/hide` | `{ hidden }` | 204 |
 | `PATCH /messages/{id}` | `{ content }` | 200 the message · 403 not the author |
 | `DELETE /messages/{id}` | | 204 · 403 not the author |
-| `PUT /messages/{id}/reactions/{emoji}` | | 204 · 400 not one emoji, or too many different ones |
+| `PUT /messages/{id}/reactions/{emoji}` | | 204 · 400 not one emoji, an unknown custom emoji, or too many different ones |
 | `DELETE /messages/{id}/reactions/{emoji}` | | 204, removes the caller's own |
 
 - Conversations the caller isn't a member of answer 404 on every endpoint, and so do the messages in them, even ones the caller wrote.
@@ -158,8 +158,8 @@ A conversation:
 - **Reading**: each member has a read position per conversation. `POST …/read` moves it to `messageId`, or to the newest existing message before that one if it was deleted. It never moves back. `POST /conversations/read` moves it to the newest message in every conversation of the caller. Sending a message moves the sender's position to that message.
 - **Editing** follows the same rules for `content` as sending. Saving unchanged content doesn't count as an edit. Attachments can't be changed.
 - **Deleting** removes the message, its files and its reactions for everyone and can't be undone. Replies to it stay, with `replyTo` null.
-- **Reactions**: any member can react to any message in the conversation. `{emoji}` is one URL-encoded emoji, such as `%F0%9F%91%8D` for 👍: a single character as people see it (sequences such as flags, families, keycaps and skin tones count as one), at most 32 UTF-16 code units. A user can add several different emoji to a message, each once, and a message can have at most 20 different emoji. Adding one that is there already or removing one that isn't changes nothing and answers 204 without an event.
-- Content is markdown, rendered by the client. A **mention** is `@` and a username, such as `@alice`, at the start of the text or after a character that isn't a letter, digit, `.`, `_`, `-` or `@`. Usernames never change, so the text stays valid; clients show known users by their display name. The server treats mentions as plain text.
+- **Reactions**: any member can react to any message in the conversation. `{emoji}` is one URL-encoded emoji, such as `%F0%9F%91%8D` for 👍: a single character as people see it (sequences such as flags, families, keycaps and skin tones count as one), at most 32 UTF-16 code units. It can also be a [custom emoji](#custom-emoji) as `:name:`, which must exist when it is added. A user can add several different emoji to a message, each once, and a message can have at most 20 different emoji. Adding one that is there already or removing one that isn't changes nothing and answers 204 without an event.
+- Content is markdown, rendered by the client. A **mention** is `@` and a username, such as `@alice`, at the start of the text or after a character that isn't a letter, digit, `.`, `_`, `-` or `@`. Usernames never change, so the text stays valid; clients show known users by their display name. The server treats mentions as plain text. So are [custom emoji](#custom-emoji), written as `:name:`.
 
 ### Pinned messages and search
 
@@ -264,6 +264,42 @@ A running call:
 
 `participantIds` are in the order they joined, `screenSharerIds` (the participants who share a screen) in the order they started sharing. A participant who reconnects with a new connection has to share again.
 
+### Custom emoji
+
+The server's own emoji, which anyone can add and delete. Messages and reactions write one as `:name:`; the server keeps that text as it is, so after an emoji is deleted its name shows as text, and an emoji added later with the same name takes its place.
+
+| Request | Body | Response |
+|---|---|---|
+| `POST /emoji` | `multipart/form-data` with one `file` and a `name` | 200 the emoji · 400 invalid or taken name, not an image, animation too large or 250 emoji already · 413 too large |
+| `GET /emoji/{id}` | | 200 a GIF if `isAnimated`, a WebP otherwise · 404 |
+| `DELETE /emoji/{id}` | | 204 · 404 |
+
+```json
+{ "id": "0193…", "name": "party_ghost", "isAnimated": false, "createdById": "0193…", "createdAt": "2026-12-11T18:00:00+00:00" }
+```
+
+- **Names** are 2–30 lower-case letters, digits and underscores, unique on the server. The name is trimmed, colons around it are dropped and capitals are made lower-case.
+- **Pictures**: a GIF with several frames is kept with them, without its metadata, if it is at most 256 KB and 256 × 256 pixels; a larger animation is answered with 400. Any other image is made a WebP of at most 128 pixels on its longest edge, keeping its proportions. A picture never changes, so clients can keep it.
+- `createdById` is null once that user is gone. Everyone hears about changes as [`emoji.created` and `emoji.deleted`](#emojicreated-emojideleted).
+
+### Soundboard
+
+Short sounds that anyone in a [call](#calls) can play to everyone in it. Anyone can add and delete them. The server only takes WAV, so it can tell a sound's length exactly; clients convert other formats before uploading.
+
+| Request | Body | Response |
+|---|---|---|
+| `POST /sounds` | `multipart/form-data` with one `file`, a `name` and optionally an `emoji` | 200 the sound · 400 invalid name or emoji, not a fitting WAV, longer than 5 seconds or 50 sounds already · 413 over 1 MB |
+| `GET /sounds/{id}` | | 200 a WAV file · 404 |
+| `DELETE /sounds/{id}` | | 204 · 404 |
+
+```json
+{ "id": "0193…", "name": "Airhorn", "emoji": "📯", "durationMs": 1500, "createdById": "0193…", "createdAt": "2026-12-11T18:00:00+00:00" }
+```
+
+- `name` is trimmed and must be 1–32 characters. `emoji` is one emoji, as for reactions but not a custom one, or empty for none.
+- `file` is a WAV of 16-bit PCM, mono or stereo, at 8000–48000 Hz, of at most 5 seconds. The server stores only its format and samples, dropping any other chunks such as metadata. A sound never changes, so clients can keep it.
+- Playing a sound goes through the gateway: [`sound.play`](#soundplay) and [`sound.played`](#soundplayed). Everyone hears about changes to the soundboard as [`sound.created` and `sound.deleted`](#soundcreated-sounddeleted).
+
 ### LiveKit webhooks
 
 `POST /livekit/webhook` receives [LiveKit's webhooks](https://docs.livekit.io/intro/basics/rooms-participants-tracks/webhooks-events/). The `Authorization` header must hold a token signed with the LiveKit API secret that contains the SHA-256 hash of the body; otherwise the answer is 401. The server uses `participant_joined`, `participant_left`, `track_published`, `track_unpublished` (for screens, track source `SCREEN_SHARE`) and `room_finished`, and answers 200 to all others.
@@ -310,13 +346,13 @@ Sent once, right after the connection opens.
 
 #### `ready`
 
-Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated), everyone on the server, the users they [pinned](#accounts) and the largest file the server accepts. After a reconnect, clients replace their conversation list, calls, online users, users and pins with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
+Sent once, right after `hello`: the signed-in user, their conversations (same shape and order as `GET /conversations`), the [calls](#calls) running in them, who is [online](#presenceupdated), everyone on the server, the users they [pinned](#accounts), the server's [custom emoji](#custom-emoji) and [sounds](#soundboard), and the largest file the server accepts. After a reconnect, clients replace their conversation list, calls, online users, users, pins, emoji and sounds with these and reload the messages they show, as messages may have been sent, edited or deleted in the meantime.
 
 ```json
-{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", …, "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "users": [{ "id": "0193…", "username": "bob", "displayName": "Bob", … }], "pinnedUserIds": ["0193…"], "maxAttachmentBytes": 26214400 } }
+{ "type": "ready", "data": { "user": { "id": "0193…", "username": "alice", "displayName": "Alice", …, "isAdmin": true }, "conversations": [ … ], "calls": [ … ], "onlineUserIds": ["0193…"], "users": [{ "id": "0193…", "username": "bob", "displayName": "Bob", … }], "pinnedUserIds": ["0193…"], "emoji": [ … ], "sounds": [ … ], "maxAttachmentBytes": 26214400 } }
 ```
 
-`onlineUserIds` and `users` cover all users of the server, including the signed-in one. `users` are sorted by display name, `pinnedUserIds` by when they were pinned. Other events can arrive between `hello` and `ready`. A `presence.updated` among them is newer than this list.
+`onlineUserIds` and `users` cover all users of the server, including the signed-in one. `users` are sorted by display name, `pinnedUserIds` by when they were pinned, `emoji` by name and `sounds` by when they were added. Other events can arrive between `hello` and `ready`. A `presence.updated` among them is newer than this list.
 
 If the account no longer exists, the server closes the connection with status 1008 instead.
 
@@ -451,6 +487,26 @@ The user pinned or unpinned someone. Sent to the user's own connections, includi
 { "type": "pin.updated", "data": { "userId": "0193…", "isPinned": true } }
 ```
 
+#### `emoji.created`, `emoji.deleted`
+
+Someone added or deleted a [custom emoji](#custom-emoji). `data` is the emoji, or `{ id }` when it was deleted. Sent to every connection on the server, including the user's own.
+
+```json
+{ "type": "emoji.deleted", "data": { "id": "0193…" } }
+```
+
+#### `sound.created`, `sound.deleted`
+
+Someone added or deleted a sound of the [soundboard](#soundboard). `data` is the sound, or `{ id }` when it was deleted. Sent to every connection on the server, including the user's own.
+
+#### `sound.played`
+
+Another participant of a call played a sound of the soundboard (see [`sound.play`](#soundplay)). Sent to the connections of the call's other participants. A participant's connections on other devices receive it too, so clients only play it while they are in that call.
+
+```json
+{ "type": "sound.played", "data": { "conversationId": "0193…", "soundId": "0193…", "userId": "0193…" } }
+```
+
 #### `pong`
 
 Answer to `ping`. `data` is the `data` the client sent, unchanged, so clients can put a timestamp in it to measure latency.
@@ -486,4 +542,12 @@ The user is typing in a conversation. Clients send it while the text changes, at
 
 ```json
 { "type": "typing.start", "data": { "conversationId": "0193…" } }
+```
+
+#### `sound.play`
+
+The user plays a sound of the [soundboard](#soundboard) in the call of a conversation. The server passes it on as [`sound.played`](#soundplayed) to the call's other participants, and ignores it if the user isn't in that call, the sound doesn't exist, or the user's previous sound was less than a second ago. Clients play the sound for their own user without waiting.
+
+```json
+{ "type": "sound.play", "data": { "conversationId": "0193…", "soundId": "0193…" } }
 ```

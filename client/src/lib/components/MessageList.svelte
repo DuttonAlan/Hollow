@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { chat, type ChatMessage } from "#lib/chat.svelte.ts";
+  import { customEmoji } from "#lib/customEmoji.svelte.ts";
   import { isOnlyEmoji } from "#lib/emoji.svelte.ts";
   import { find } from "#lib/find.svelte.ts";
   import { formatDay, formatFullTime, formatTime, sameDay } from "#lib/format.ts";
@@ -195,6 +196,15 @@
   }
 
   /** Picking an emoji the user reacted with already keeps it. */
+  function isCustomEmoji(name: string): boolean {
+    return !!customEmoji.byName(name);
+  }
+
+  function resolveEmoji(name: string) {
+    const emoji = customEmoji.byName(name);
+    return emoji && { url: customEmoji.url(emoji) };
+  }
+
   function react(message: ChatMessage, emoji: string) {
     if (!chat.hasReacted(message, emoji)) void chat.toggleReaction(message, emoji);
   }
@@ -300,8 +310,8 @@
                 {#if message.content}
                   <!-- Mentions are also reachable through the author's name and the members list. -->
                   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                  <div class="markdown" class:jumbo={isOnlyEmoji(message.content)} onclick={onmarkdownclick}>
-                    {@html renderMarkdown(message.content, { resolveMention })}
+                  <div class="markdown" class:jumbo={isOnlyEmoji(message.content, 3, isCustomEmoji)} onclick={onmarkdownclick}>
+                    {@html renderMarkdown(message.content, { resolveMention, resolveEmoji })}
                   </div>
                 {/if}
                 {#if message.editedAt}
@@ -669,6 +679,16 @@
 
   .markdown :global(.mention:hover) {
     text-decoration: underline;
+  }
+
+  .markdown :global(.custom-emoji) {
+    display: inline-block;
+    width: auto;
+    min-width: 1.375em;
+    height: 1.375em;
+    max-width: 4em;
+    object-fit: contain;
+    vertical-align: -0.3em;
   }
 
   .markdown :global(p) {

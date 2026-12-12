@@ -34,6 +34,8 @@ export interface Settings {
   speaker: AudioDevice | null;
   /** The microphone filters out steady background sounds in calls. */
   noiseSuppression: boolean;
+  /** How loud sounds from the soundboard play, from 0 to 1. */
+  soundboardVolume: number;
   /** The last choices for sharing a screen. */
   shareQuality: ShareQuality;
   shareAudio: boolean;
@@ -50,6 +52,7 @@ const DEFAULTS: Settings = {
   microphone: null,
   speaker: null,
   noiseSuppression: true,
+  soundboardVolume: 0.6,
   shareQuality: "1080p30",
   shareAudio: false,
 };

@@ -10,8 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Hollow.Server.Services;
 
 /// <summary>
-/// Emoji reactions on messages. Any member of a conversation can react to its messages and remove their own
-/// reactions. Adding one that is there already or removing one that isn't changes nothing and sends no event.
+/// Emoji reactions on messages, Unicode emoji or the server's own as <c>:name:</c>. Any member of a conversation can
+/// react to its messages and remove their own reactions. Adding one that is there already or removing one that isn't changes nothing and sends no event.
 /// </summary>
 public sealed class ReactionService(HollowDbContext db, ConnectionRegistry gateway)
 {
@@ -27,7 +27,14 @@ public sealed class ReactionService(HollowDbContext db, ConnectionRegistry gatew
 
     public async Task AddAsync(Guid messageId, Guid userId, string emoji, CancellationToken ct)
     {
-        if (EmojiError(emoji) is { } error)
+        if (CustomEmojiService.NameIn(emoji) is { } name)
+        {
+            if (!await db.CustomEmoji.AnyAsync(e => e.Name == name, ct))
+            {
+                throw new ValidationException("emoji", $"There is no emoji called :{name}:.");
+            }
+        }
+        else if (EmojiError(emoji) is { } error)
         {
             throw new ValidationException("emoji", error);
         }

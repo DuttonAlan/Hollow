@@ -14,6 +14,8 @@ public class HollowDbContext(DbContextOptions<HollowDbContext> options) : DbCont
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PinnedUser> PinnedUsers => Set<PinnedUser>();
+    public DbSet<CustomEmoji> CustomEmoji => Set<CustomEmoji>();
+    public DbSet<Sound> Sounds => Set<Sound>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

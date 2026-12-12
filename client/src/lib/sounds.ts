@@ -1,5 +1,5 @@
 // Hollow's sounds, generated here instead of shipped as files: a few soft notes each. They play on the speakers
-// chosen for calls.
+// chosen for calls, and so do the soundboard's.
 import { canChooseSpeaker, findAudioDevice } from "#lib/audioDevices.ts";
 import { settings } from "#lib/settings.svelte.ts";
 
@@ -113,6 +113,14 @@ async function playOnce(sound: Sound) {
   await audio.play().catch((e: unknown) => console.warn("[sounds] could not play", e));
 }
 
+/** Plays a sound from a URL once, at a volume from 0 to 1. The promise is settled once it has started. */
+export async function playUrl(url: string, volume: number): Promise<void> {
+  const audio = new Audio(url);
+  audio.volume = Math.min(1, Math.max(0, volume));
+  await useSpeaker(audio);
+  await audio.play();
+}
+
 async function useSpeaker(audio: HTMLAudioElement) {
   const speaker = canChooseSpeaker ? await findAudioDevice("audiooutput", settings.speaker) : undefined;
   if (speaker) await audio.setSinkId(speaker).catch(() => {});
@@ -130,7 +138,11 @@ function createWav({ length, volume, decay, notes }: Sound): Blob {
       samples[i] += Math.round(32_767 * level * Math.sin(2 * Math.PI * frequency * t));
     }
   }
+  return encodeWav(samples, SAMPLE_RATE);
+}
 
+/** A WAV file of 16-bit mono PCM samples. */
+export function encodeWav(samples: Int16Array<ArrayBuffer>, sampleRate: number): Blob {
   const header = new DataView(new ArrayBuffer(44));
   const text = (offset: number, value: string) =>
     [...value].forEach((c, i) => header.setUint8(offset + i, c.charCodeAt(0)));
@@ -140,8 +152,8 @@ function createWav({ length, volume, decay, notes }: Sound): Blob {
   header.setUint32(16, 16, true);
   header.setUint16(20, 1, true);
   header.setUint16(22, 1, true);
-  header.setUint32(24, SAMPLE_RATE, true);
-  header.setUint32(28, SAMPLE_RATE * 2, true);
+  header.setUint32(24, sampleRate, true);
+  header.setUint32(28, sampleRate * 2, true);
   header.setUint16(32, 2, true);
   header.setUint16(34, 16, true);
   text(36, "data");

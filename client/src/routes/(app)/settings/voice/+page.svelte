@@ -4,7 +4,7 @@
   import MicrophoneTest from "#lib/components/MicrophoneTest.svelte";
   import SettingsHeader from "#lib/components/SettingsHeader.svelte";
   import { playTestSound } from "#lib/sounds.ts";
-  import { settings } from "#lib/settings.svelte.ts";
+  import { saveSettings, settings } from "#lib/settings.svelte.ts";
   import { MUTE_SHORTCUT } from "#lib/shortcuts.ts";
   import { voice } from "#lib/voice.svelte.ts";
 
@@ -44,6 +44,23 @@
 {#if soundError}<p class="hint error" role="alert">{soundError}</p>{/if}
 
 <section>
+  <label class="label" for="soundboard-volume">Soundboard volume</label>
+  <div class="row">
+    <input
+      id="soundboard-volume"
+      type="range"
+      min="0"
+      max="1"
+      step="0.05"
+      value={settings.soundboardVolume}
+      onchange={(e) => saveSettings({ soundboardVolume: e.currentTarget.valueAsNumber })}
+    />
+    <span class="volume">{Math.round(settings.soundboardVolume * 100)}%</span>
+  </div>
+  <p class="hint">How loud sounds that people in a call play from the soundboard are for you.</p>
+</section>
+
+<section>
   <h2 class="label">Shortcut</h2>
   <div class="shortcut">
     <span>Mute or unmute yourself in a call</span>
@@ -71,6 +88,12 @@
     font-size: var(--font-size-md);
     line-height: var(--line-height-md);
     letter-spacing: normal;
+  }
+
+  .volume {
+    width: 48px;
+    color: var(--text-2);
+    text-align: right;
   }
 
   .shortcut {

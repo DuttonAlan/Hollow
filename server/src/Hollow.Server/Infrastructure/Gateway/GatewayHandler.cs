@@ -19,6 +19,7 @@ public sealed partial class GatewayHandler(
     CallRegistry calls,
     PresenceTracker presence,
     TypingRelay typing,
+    SoundboardRelay soundboard,
     IServiceScopeFactory scopes,
     IOptions<GatewayOptions> options,
     IOptions<AttachmentOptions> attachmentOptions,
@@ -79,6 +80,8 @@ public sealed partial class GatewayHandler(
             presence.OnlineUserIds,
             await db.ListUsersAsync(ct),
             await db.PinnedUserIdsAsync(userId, ct),
+            await db.CustomEmoji.AsNoTracking().OrderBy(e => e.Name).Select(CustomEmojiDto.Projection).ToListAsync(ct),
+            await db.Sounds.AsNoTracking().OrderBy(s => s.Id).Select(SoundDto.Projection).ToListAsync(ct),
             attachmentOptions.Value.MaxFileBytes);
     }
 
@@ -140,6 +143,7 @@ public sealed partial class GatewayHandler(
         {
             GatewayEvents.Ping => connection.SendAsync(new GatewayEnvelope(GatewayEvents.Pong, envelope.Data), ct),
             GatewayEvents.TypingStart => OnTypingStartAsync(connection, envelope, ct),
+            GatewayEvents.SoundPlay => OnSoundPlayAsync(connection, envelope, ct),
             _ => SendErrorAsync(connection, "unknown_type", $"Unknown event type '{envelope.Type}'.", ct),
         };
 
@@ -158,6 +162,24 @@ public sealed partial class GatewayHandler(
         return data is { ConversationId: var conversationId } && conversationId != Guid.Empty
             ? typing.StartedAsync(connection.UserId, conversationId, ct)
             : SendErrorAsync(connection, "invalid_data", "Expected { \"conversationId\": string }.", ct);
+    }
+
+    private Task OnSoundPlayAsync(GatewayConnection connection, GatewayEnvelope envelope, CancellationToken ct)
+    {
+        SoundPlayData? data;
+        try
+        {
+            data = envelope.DataAs<SoundPlayData>();
+        }
+        catch (JsonException)
+        {
+            data = null;
+        }
+
+        return data is { ConversationId: var conversationId, SoundId: var soundId }
+            && conversationId != Guid.Empty && soundId != Guid.Empty
+            ? soundboard.PlayAsync(connection.UserId, conversationId, soundId, ct)
+            : SendErrorAsync(connection, "invalid_data", "Expected { \"conversationId\": string, \"soundId\": string }.", ct);
     }
 
     private static Task SendErrorAsync(GatewayConnection connection, string code, string message, CancellationToken ct) =>

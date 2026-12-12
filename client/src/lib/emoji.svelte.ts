@@ -110,10 +110,15 @@ export const recentEmoji = new RecentEmoji();
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-/** Whether the text is only one to `max` emoji, maybe with spaces between them. Such messages show larger. */
-export function isOnlyEmoji(text: string, max = 3): boolean {
+/**
+ * Whether the text is only one to `max` emoji, maybe with spaces between them. Such messages show larger. `isCustom`
+ * tells which `:name:` are custom emoji.
+ */
+export function isOnlyEmoji(text: string, max = 3, isCustom: (name: string) => boolean = () => false): boolean {
   let count = 0;
-  for (const { segment } of segmenter.segment(text)) {
+  // Each custom one counts as one emoji.
+  const unicode = text.replace(/:([a-z0-9_]{2,30}):/g, (written, name: string) => (isCustom(name) ? "⭐" : written));
+  for (const { segment } of segmenter.segment(unicode)) {
     if (/^\s+$/.test(segment)) continue;
     if (!EMOJI.test(segment) || ++count > max) return false;
   }

@@ -179,6 +179,44 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.ToTable("conversation_members", (string)null);
                 });
 
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.CustomEmoji", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<bool>("IsAnimated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_animated");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_custom_emoji");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_custom_emoji_created_by_id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_custom_emoji_name");
+
+                    b.ToTable("custom_emoji", (string)null);
+                });
+
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Invite", b =>
                 {
                     b.Property<Guid>("Id")
@@ -407,6 +445,45 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.ToTable("refresh_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Sound", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_id");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("Emoji")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("emoji");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sounds");
+
+                    b.HasIndex("CreatedById")
+                        .HasDatabaseName("ix_sounds_created_by_id");
+
+                    b.ToTable("sounds", (string)null);
+                });
+
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -531,6 +608,17 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.CustomEmoji", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_custom_emoji_users_created_by_id");
+
+                    b.Navigation("CreatedBy");
+                });
+
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Invite", b =>
                 {
                     b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "CreatedByUser")
@@ -639,6 +727,17 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasConstraintName("fk_refresh_tokens_users_user_id");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Sound", b =>
+                {
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_sounds_users_created_by_id");
+
+                    b.Navigation("CreatedBy");
                 });
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Conversation", b =>

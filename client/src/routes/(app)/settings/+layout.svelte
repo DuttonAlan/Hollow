@@ -28,6 +28,8 @@
       title: "Server",
       sections: [
         ...(session.user?.isAdmin ? [{ href: "/settings/invites", label: "Invites", icon: "invite" } as const] : []),
+        { href: "/settings/emoji", label: "Emoji", icon: "emoji" },
+        { href: "/settings/soundboard", label: "Soundboard", icon: "music" },
         { href: "/settings/connection", label: "Connection", icon: "server" },
       ],
     },
