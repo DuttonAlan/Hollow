@@ -15,6 +15,7 @@ public static class ServiceSetup
         services.AddScoped<GroupService>();
         services.AddScoped<MessageService>();
         services.AddScoped<ReactionService>();
+        services.AddScoped<GalleryService>();
         services.AddScoped<PinService>();
         services.AddScoped<SearchService>();
         services.AddScoped<AttachmentService>();

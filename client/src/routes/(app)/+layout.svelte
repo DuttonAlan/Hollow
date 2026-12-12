@@ -7,6 +7,7 @@
   import { calls } from "#lib/calls.svelte.ts";
   import { chat } from "#lib/chat.svelte.ts";
   import { find } from "#lib/find.svelte.ts";
+  import { gallery } from "#lib/gallery.svelte.ts";
   import { clearImages } from "#lib/media.ts";
   import { uploads } from "#lib/uploads.svelte.ts";
   import { notifications } from "#lib/notifications.ts";
@@ -40,6 +41,7 @@
       replies.reset();
       find.reset();
       pins.reset();
+      gallery.reset();
       typing.reset();
       clearImages();
     };

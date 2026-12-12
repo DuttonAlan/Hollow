@@ -1,4 +1,5 @@
-// Finding messages again: the panel beside a conversation with its search and its pins, and jumping to a message.
+// Finding messages again: the panel beside a conversation with its search, its pins and its images, and jumping to
+// a message.
 import { goto } from "$app/navigation";
 import { errorMessage } from "#lib/api.ts";
 import { chat } from "#lib/chat.svelte.ts";
@@ -12,7 +13,7 @@ const PAGE_SIZE = 25;
 /** As the server allows. */
 export const MAX_QUERY_LENGTH = 200;
 
-export type FindPanel = "search" | "pins";
+export type FindPanel = "search" | "pins" | "gallery";
 export type SearchScope = "conversation" | "all";
 
 interface Search {
@@ -99,9 +100,9 @@ class Find {
   }
 
   /** Opens the message's conversation and scrolls to the message. */
-  async jump(message: Message) {
-    this.target = { conversationId: message.conversationId, messageId: message.id };
-    await goto(`/c/${message.conversationId}`);
+  async jump(conversationId: string, messageId: string) {
+    this.target = { conversationId, messageId };
+    await goto(`/c/${conversationId}`);
   }
 
   reset() {

@@ -41,6 +41,9 @@ public static class TestApi
     public static Task<PinnedMessages> PinsAsync(this TestUser user, Guid conversationId) =>
         ReadAsync<PinnedMessages>(user.Client.GetAsync(new Uri($"/conversations/{conversationId}/pins", UriKind.Relative)));
 
+    public static Task<GalleryPage> GalleryAsync(this TestUser user, Guid conversationId, string query = "") =>
+        ReadAsync<GalleryPage>(user.Client.GetAsync(new Uri($"/conversations/{conversationId}/images{query}", UriKind.Relative)));
+
     public static Task<HttpResponseMessage> TrySearchAsync(this TestUser user, string query, string options = "") =>
         user.Client.GetAsync(new Uri($"/search/messages?q={Uri.EscapeDataString(query)}{options}", UriKind.Relative));
 
