@@ -111,6 +111,15 @@
           <Icon name="pin" />
         </button>
         <button
+          class:active={find.panel === "gallery"}
+          onclick={() => find.toggle("gallery")}
+          aria-label="Images"
+          aria-pressed={find.panel === "gallery"}
+          title="Images"
+        >
+          <Icon name="image" />
+        </button>
+        <button
           onclick={() => chat.setMuted(conversation.id, !conversation.isMuted)}
           aria-label={muteLabel}
           title={muteLabel}

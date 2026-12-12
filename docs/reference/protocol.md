@@ -175,6 +175,34 @@ Any member can pin any message to its conversation, so that it is easy to find a
 - **Pinned messages**: the list holds them, most recently pinned first. `users` are the users who wrote them, wrote the messages they answer or pinned them. Pinning a message that is pinned already (which keeps who pinned it first) or unpinning one that isn't changes nothing and answers 204 without an event.
 - **Search**: `q` is split into words at spaces, and a message matches when each word appears in its text or in the name of one of its files, in any case and also inside longer words: `voice` finds "Invoice.pdf". Markdown counts as text. Without `conversationId` it searches all of the caller's conversations, with it only that one (404 if the caller isn't a member). `messages` holds up to `limit` (1–50, default 25) matches, newest first; while `hasMore` is true, pass the last one's ID as `before` for older ones. `users` are the users who wrote them or the messages they answer.
 
+### Images of a conversation
+
+Every conversation's images in one place, for browsing them apart from the chat. Images count if the server made a thumbnail of them; other files don't appear.
+
+| Request | Body | Response |
+|---|---|---|
+| `GET /conversations/{id}/images?before=&limit=` | | 200 `{ images, users, hasMore }` |
+
+```json
+{
+  "images": [
+    {
+      "image": { "id": "0193…", "fileName": "lake.jpg", "contentType": "image/jpeg", "sizeBytes": 482113, "width": 4032, "height": 3024 },
+      "messageId": "0193…",
+      "authorId": "0193…",
+      "sentAt": "2026-12-12T18:02:11.512345+00:00"
+    }
+  ],
+  "users": [ … ],
+  "hasMore": true
+}
+```
+
+- `images` are newest message first, and in their order within a message. `messageId` is the message the image was sent with, for opening it in the chat. 404 if the caller isn't a member.
+- A page holds about `limit` (1–100, default 48) images, but always all images of its messages, so it can have up to 9 more. While `hasMore` is true, pass the last image's `messageId` as `before` for older ones.
+- `users` are the users who sent them, including ones who are no longer members.
+- There are no events of its own: new images arrive with [`message.created`](#messagecreated), and [`message.deleted`](#messagedeleted) removes a message's images.
+
 ### Attachments
 
 A file is uploaded first, and then sent by passing its ID in `attachmentIds` of a message.

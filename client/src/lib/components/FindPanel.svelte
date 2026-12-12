@@ -10,9 +10,11 @@
   import { SEARCH_SHORTCUT } from "#lib/shortcuts.ts";
   import type { Conversation, Message } from "#lib/types.ts";
   import Avatar from "./Avatar.svelte";
+  import GalleryGrid from "./GalleryGrid.svelte";
   import Icon from "./Icon.svelte";
 
-  // Beside a conversation: searching it or all conversations, and its pinned messages. A result opens the message.
+  // Beside a conversation: searching it or all conversations, its pinned messages and its images. A result opens the
+  // message.
   let { conversation }: { conversation: Conversation } = $props();
 
   let field = $state<HTMLInputElement>();
@@ -69,7 +71,7 @@
 {#snippet found(message: Message, words: string[], showConversation: boolean)}
   {@const text = plainText(message.content)}
   {@const where = chat.get(message.conversationId)}
-  <button class="hit" onclick={() => find.jump(message)}>
+  <button class="hit" onclick={() => find.jump(message.conversationId, message.id)}>
     {#if showConversation && where}
       <span class="where">
         <Avatar id={chat.avatarId(where)} name={chat.title(where)} group={where.kind === "group"} size={24} />
@@ -96,7 +98,7 @@
   </button>
 {/snippet}
 
-<aside aria-label={find.panel === "pins" ? "Pinned messages" : "Search"}>
+<aside aria-label={find.panel === "pins" ? "Pinned messages" : find.panel === "gallery" ? "Images" : "Search"}>
   <div class="tabs" role="tablist">
     <button
       role="tab"
@@ -113,6 +115,14 @@
       onclick={() => find.open("pins")}
     >
       <Icon name="pin" size={16} /> Pinned
+    </button>
+    <button
+      role="tab"
+      aria-selected={find.panel === "gallery"}
+      class:selected={find.panel === "gallery"}
+      onclick={() => find.open("gallery")}
+    >
+      <Icon name="image" size={16} /> Images
     </button>
     <button class="close" onclick={() => find.close()} aria-label="Close" title="Close"><Icon name="close" /></button>
   </div>
@@ -166,7 +176,7 @@
         <button class="more" onclick={() => find.more()}>Show older results</button>
       {/if}
     </div>
-  {:else}
+  {:else if find.panel === "pins"}
     <div class="list">
       {#if pinList?.messages.length}
         <ul>
@@ -197,6 +207,8 @@
         <p class="note">Loading…</p>
       {/if}
     </div>
+  {:else}
+    {#key conversation.id}<GalleryGrid conversationId={conversation.id} />{/key}
   {/if}
 </aside>
 

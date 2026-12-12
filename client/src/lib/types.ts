@@ -125,6 +125,23 @@ export interface MessagePage {
   hasNewer: boolean;
 }
 
+/** An image sent in a conversation, with the message it came with. */
+export interface GalleryImage {
+  image: ImageAttachment;
+  messageId: string;
+  authorId: string;
+  sentAt: string;
+}
+
+/** A page of a conversation's images, newest message first. It holds all images of its messages. */
+export interface GalleryPage {
+  images: GalleryImage[];
+  /** Who sent them. */
+  users: User[];
+  /** There are older images: ask for those before the last one's message. */
+  hasMore: boolean;
+}
+
 /** A conversation's pinned messages, most recently pinned first. */
 export interface PinnedMessages {
   messages: Message[];
