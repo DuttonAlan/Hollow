@@ -34,7 +34,9 @@ public sealed class PinService(HollowDbContext db, ConnectionRegistry gateway)
     public async Task PinAsync(Guid messageId, Guid userId, CancellationToken ct)
     {
         var conversationId = await FindConversationAsync(messageId, userId, ct);
-        var pin = new PinDto(userId, DateTimeOffset.UtcNow);
+        // Postgres keeps microseconds, so the event must carry the time as it will be read back.
+        var now = DateTimeOffset.UtcNow;
+        var pin = new PinDto(userId, now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond)));
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             // One after another, so two members can't both take the last free place.
