@@ -20,6 +20,7 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Hollow.Server.Infrastructure.Data.Entities.Attachment", b =>
@@ -77,6 +78,12 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_attachments");
+
+                    b.HasIndex("FileName")
+                        .HasDatabaseName("ix_attachments_file_name");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("FileName"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("FileName"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("MessageId")
                         .HasDatabaseName("ix_attachments_message_id");
@@ -253,6 +260,14 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("edited_at");
 
+                    b.Property<DateTimeOffset?>("PinnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pinned_at");
+
+                    b.Property<Guid?>("PinnedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pinned_by_id");
+
                     b.Property<Guid?>("ReplyToId")
                         .HasColumnType("uuid")
                         .HasColumnName("reply_to_id");
@@ -263,11 +278,24 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.HasIndex("AuthorId")
                         .HasDatabaseName("ix_messages_author_id");
 
+                    b.HasIndex("Content")
+                        .HasDatabaseName("ix_messages_content");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Content"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Content"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("PinnedById")
+                        .HasDatabaseName("ix_messages_pinned_by_id");
+
                     b.HasIndex("ReplyToId")
                         .HasDatabaseName("ix_messages_reply_to_id");
 
                     b.HasIndex("ConversationId", "Id")
                         .HasDatabaseName("ix_messages_conversation_id_id");
+
+                    b.HasIndex("ConversationId", "PinnedAt")
+                        .HasDatabaseName("ix_messages_conversation_id_pinned_at")
+                        .HasFilter("pinned_at IS NOT NULL");
 
                     b.ToTable("messages", (string)null);
                 });
@@ -538,6 +566,12 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_messages_conversations_conversation_id");
 
+                    b.HasOne("Hollow.Server.Infrastructure.Data.Entities.User", "PinnedBy")
+                        .WithMany()
+                        .HasForeignKey("PinnedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_messages_users_pinned_by_id");
+
                     b.HasOne("Hollow.Server.Infrastructure.Data.Entities.Message", "ReplyTo")
                         .WithMany()
                         .HasForeignKey("ReplyToId")
@@ -547,6 +581,8 @@ namespace Hollow.Server.Infrastructure.Data.Migrations
                     b.Navigation("Author");
 
                     b.Navigation("Conversation");
+
+                    b.Navigation("PinnedBy");
 
                     b.Navigation("ReplyTo");
                 });

@@ -32,6 +32,24 @@ public static class TestApi
     public static Task<HttpResponseMessage> UnreactAsync(this TestUser user, Guid messageId, string emoji) =>
         user.Client.DeleteAsync(new Uri($"/messages/{messageId}/reactions/{Uri.EscapeDataString(emoji)}", UriKind.Relative));
 
+    public static Task<HttpResponseMessage> PinAsync(this TestUser user, Guid messageId) =>
+        user.Client.PutAsync(new Uri($"/messages/{messageId}/pin", UriKind.Relative), null);
+
+    public static Task<HttpResponseMessage> UnpinAsync(this TestUser user, Guid messageId) =>
+        user.Client.DeleteAsync(new Uri($"/messages/{messageId}/pin", UriKind.Relative));
+
+    public static Task<PinnedMessages> PinsAsync(this TestUser user, Guid conversationId) =>
+        ReadAsync<PinnedMessages>(user.Client.GetAsync(new Uri($"/conversations/{conversationId}/pins", UriKind.Relative)));
+
+    public static Task<HttpResponseMessage> TrySearchAsync(this TestUser user, string query, string options = "") =>
+        user.Client.GetAsync(new Uri($"/search/messages?q={Uri.EscapeDataString(query)}{options}", UriKind.Relative));
+
+    /// <summary>
+    /// The contents of the matching messages, newest first.
+    /// </summary>
+    public static async Task<List<string>> SearchAsync(this TestUser user, string query, string options = "") =>
+        [.. (await ReadAsync<SearchResults>(user.TrySearchAsync(query, options))).Messages.Select(m => m.Content)];
+
     public static Task<HttpResponseMessage> TrySendFilesAsync(
         this TestUser user, Guid conversationId, string content, params Guid[] attachmentIds) =>
         user.Client.PostAsJsonAsync(

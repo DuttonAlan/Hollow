@@ -28,6 +28,17 @@ public class Message
     /// </summary>
     public DateTimeOffset? EditedAt { get; set; }
 
+    /// <summary>
+    /// When a member pinned the message to the conversation, or null if it isn't pinned.
+    /// </summary>
+    public DateTimeOffset? PinnedAt { get; set; }
+
+    /// <summary>
+    /// Who pinned the message. Set exactly when <see cref="PinnedAt"/> is.
+    /// </summary>
+    public Guid? PinnedById { get; set; }
+    public User? PinnedBy { get; init; }
+
     public ICollection<Attachment> Attachments { get; } = [];
 
     public ICollection<Reaction> Reactions { get; } = [];

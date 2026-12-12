@@ -2,10 +2,12 @@
   import { tick, untrack } from "svelte";
   import { chat, type ChatMessage } from "#lib/chat.svelte.ts";
   import { isOnlyEmoji } from "#lib/emoji.svelte.ts";
+  import { find } from "#lib/find.svelte.ts";
   import { formatDay, formatFullTime, formatTime, sameDay } from "#lib/format.ts";
   import { renderMarkdown } from "#lib/markdown.ts";
   import { mentions, resolveMention } from "#lib/mentions.ts";
   import { people } from "#lib/people.svelte.ts";
+  import { pins } from "#lib/pins.svelte.ts";
   import { replyPreview } from "#lib/preview.ts";
   import { profileCard } from "#lib/profileCard.svelte.ts";
   import { replies } from "#lib/replies.svelte.ts";
@@ -26,8 +28,8 @@
 
   /** Messages from one sender in a row on the same day, each at most this long after the previous one, share a header. */
   const GROUP_GAP_MS = 5 * 60_000;
-  /** Start loading older messages this close to the top. */
-  const LOAD_OLDER_PX = 400;
+  /** Start loading older messages this close to the top, and newer ones this close to the bottom. */
+  const LOAD_MORE_PX = 400;
   /** How long a message that was jumped to stays marked. */
   const FLASH_MS = 2000;
 
@@ -42,7 +44,7 @@
   let viewing = $state<ImageAttachment | null>(null);
   /** The message to react to, and what to show the emoji next to. */
   let reactingTo = $state<{ message: ChatMessage; anchor: DOMRect } | null>(null);
-  /** The message that was jumped to from a reply. */
+  /** The message that was jumped to from a reply, a search or a pin. */
   let flashId = $state<string | null>(null);
 
   const thread = $derived(chat.threads[conversation.id]);
@@ -68,7 +70,21 @@
     const { id } = conversation;
     // Untracked, so a failed load isn't repeated by its own state changes.
     untrack(() => {
-      if (!chat.threads[id]?.loaded || chat.threads[id].stale) void chat.loadLatest(id);
+      // Jumping to a message loads around it instead.
+      if (find.target?.conversationId === id) return;
+      const thread = chat.threads[id];
+      // Opening the conversation again shows the newest messages, also when it was left further back.
+      if (!thread?.loaded || thread.stale || thread.hasNewer) void chat.loadLatest(id);
+    });
+  });
+
+  // A search result or pin was opened.
+  $effect(() => {
+    const target = find.target;
+    if (target?.conversationId !== conversation.id) return;
+    untrack(() => {
+      find.target = null;
+      void jumpTo(target.messageId);
     });
   });
 
@@ -76,7 +92,9 @@
   $effect.pre(() => {
     const last = thread?.messages.at(-1);
     void thread?.messages.length;
-    const follow = untrack(() => atBottom) || (last?.status === "sending" && last.authorId === session.user?.id);
+    // Only at the newest message: further back, newer pages are added below without moving the view.
+    const follow =
+      untrack(() => atBottom && !thread?.hasNewer) || (last?.status === "sending" && last.authorId === session.user?.id);
     void tick().then(() => {
       if (follow && scroller) scroller.scrollTop = scroller.scrollHeight;
       void fillViewport();
@@ -85,12 +103,16 @@
 
   // Seen means: the newest message is on screen in the focused window.
   $effect(() => {
-    if (windowFocused && atBottom && thread?.loaded && conversation.unreadCount > 0) chat.markRead(conversation.id);
+    if (windowFocused && atBottom && thread?.loaded && !thread.hasNewer && conversation.unreadCount > 0) {
+      chat.markRead(conversation.id);
+    }
   });
 
   function onscroll() {
-    atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 32;
-    if (scroller.scrollTop < LOAD_OLDER_PX) void loadOlder();
+    const below = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    atBottom = below < 32;
+    if (scroller.scrollTop < LOAD_MORE_PX) void loadOlder();
+    if (below < LOAD_MORE_PX) void loadNewer();
   }
 
   /** Prepends older messages without moving what's on screen. */
@@ -102,11 +124,25 @@
     scroller.scrollTop += scroller.scrollHeight - before;
   }
 
+  /** Appends newer messages, when the thread doesn't reach the newest. They go below, so the view stays. */
+  async function loadNewer() {
+    if (!thread?.hasNewer || thread.loading) return;
+    await chat.loadNewer(conversation.id);
+  }
+
   /** If the messages don't fill the view yet, there's nothing to scroll: load more right away. */
   async function fillViewport() {
-    if (scroller && thread?.loaded && thread.hasMore && !thread.loading && scroller.scrollHeight <= scroller.clientHeight) {
-      await loadOlder();
-    }
+    if (!scroller || !thread?.loaded || thread.loading || scroller.scrollHeight > scroller.clientHeight) return;
+    if (thread.hasMore) await loadOlder();
+    else if (thread.hasNewer) await loadNewer();
+  }
+
+  /** Back to the newest messages, from further back. */
+  async function jumpToPresent() {
+    atBottom = true;
+    await chat.loadLatest(conversation.id);
+    await tick();
+    scroller.scrollTop = scroller.scrollHeight;
   }
 
   function authorName(authorId: string) {
@@ -139,6 +175,9 @@
     const items: MenuItem[] = [
       { label: "Reply", icon: "reply", action: () => replies.start(message) },
       { label: "Add reaction", icon: "emoji", action: () => (reactingTo = { message, anchor: new DOMRect(x, y) }) },
+      message.pin
+        ? { label: "Unpin", icon: "pin", action: () => pins.set(message, false) }
+        : { label: "Pin to conversation", icon: "pin", action: () => pins.set(message, true) },
     ];
     if (!canChange(message)) return items;
     return [
@@ -160,11 +199,11 @@
     if (!chat.hasReacted(message, emoji)) void chat.toggleReaction(message, emoji);
   }
 
-  /** Scrolls to the message a reply quotes, loading older messages until it's there. */
+  /** Scrolls to the message, loading the messages around it if it isn't loaded. */
   async function jumpTo(messageId: string) {
-    // Loading older messages mustn't pull the view back to the newest.
+    // Loading other messages mustn't pull the view back to the newest.
     atBottom = false;
-    const found = await chat.loadUntil(conversation.id, messageId);
+    const found = await chat.show(conversation.id, messageId);
     await tick();
     const element = found && scroller.querySelector(`[data-message-id="${messageId}"]`);
     if (element) {
@@ -241,6 +280,12 @@
               title={formatFullTime(message.createdAt)}
               oncontextmenu={(e) => oncontextmenu(e, message)}
             >
+              {#if message.pin}
+                <span class="pin">
+                  <Icon name="pin" size={16} />
+                  Pinned by {message.pin.userId === session.user?.id ? "you" : authorName(message.pin.userId)}
+                </span>
+              {/if}
               {#if message.replyTo}
                 {@const reply = message.replyTo}
                 <button class="quote" onclick={() => jumpTo(reply.id)} title="Go to the message">
@@ -287,14 +332,12 @@
                   <button onclick={() => replies.start(message)} aria-label="Reply" title="Reply">
                     <Icon name="reply" size={16} />
                   </button>
-                  {#if canChange(message)}
-                    <button
-                      onclick={(e) => openMenu(e, message)}
-                      aria-label="Message options"
-                      title="More"
-                      aria-haspopup="menu"><Icon name="more" size={16} /></button
-                    >
-                  {/if}
+                  <button
+                    onclick={(e) => openMenu(e, message)}
+                    aria-label="Message options"
+                    title="More"
+                    aria-haspopup="menu"><Icon name="more" size={16} /></button
+                  >
                 </div>
               {/if}
               {#if message.status === "failed"}
@@ -309,8 +352,17 @@
         </div>
       </article>
     {/each}
+
+    {#if thread?.hasNewer}<p class="note">Loading…</p>{/if}
   </div>
 </div>
+
+{#if thread?.hasNewer}
+  <div class="back">
+    <span>You're viewing older messages.</span>
+    <button class="link" onclick={jumpToPresent}>Jump to the newest</button>
+  </div>
+{/if}
 
 {#if menu}
   {@const { message, x, y } = menu}
@@ -356,6 +408,29 @@
     justify-content: flex-end;
     min-height: 100%;
     padding: var(--space-16) var(--space-24);
+  }
+
+  .back {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    gap: var(--space-16);
+    margin: 0 var(--space-24);
+    padding: var(--space-8) var(--space-16);
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
+  }
+
+  .pin {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    color: var(--text-2);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-sm);
   }
 
   .start {

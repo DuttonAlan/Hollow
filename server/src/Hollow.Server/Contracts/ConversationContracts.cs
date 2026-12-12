@@ -72,6 +72,7 @@ public sealed record ConversationDto(
                     .OrderBy(r => r.CreatedAt)
                     .Select(r => new ReactionDto(r.UserId, r.Emoji))
                     .ToList(),
+                m.PinnedAt == null ? null : new PinDto(m.PinnedById!.Value, m.PinnedAt.Value),
                 m.CreatedAt,
                 m.EditedAt,
                 null))

@@ -65,6 +65,8 @@ export interface Message {
   replyTo: Reply | null;
   /** In the order they were added. */
   reactions: Reaction[];
+  /** Set while the message is pinned to its conversation. */
+  pin: Pin | null;
   createdAt: string;
   /** Time of the latest edit, or null if it was never edited. */
   editedAt: string | null;
@@ -85,6 +87,12 @@ export interface Reply {
 export interface Reaction {
   userId: string;
   emoji: string;
+}
+
+/** Who pinned a message to its conversation, and when. */
+export interface Pin {
+  userId: string;
+  pinnedAt: string;
 }
 
 export interface Conversation {
@@ -109,8 +117,27 @@ export interface Conversation {
 export interface MessagePage {
   /** Oldest first. */
   messages: Message[];
-  /** Who wrote them, including users who are no longer members. */
+  /** Who wrote them, wrote the messages they answer or pinned them, including users who are no longer members. */
   authors: User[];
+  /** There are older messages. */
+  hasMore: boolean;
+  /** There are newer messages. */
+  hasNewer: boolean;
+}
+
+/** A conversation's pinned messages, most recently pinned first. */
+export interface PinnedMessages {
+  messages: Message[];
+  /** Who wrote them, wrote the messages they answer or pinned them. */
+  users: User[];
+}
+
+/** Messages that match a search, newest first. */
+export interface SearchResults {
+  messages: Message[];
+  /** Who wrote them or the messages they answer. */
+  users: User[];
+  /** There are older matches: search again before the last one. */
   hasMore: boolean;
 }
 
@@ -204,6 +231,13 @@ export interface ReactionData {
   messageId: string;
   userId: string;
   emoji: string;
+}
+
+/** A message was pinned (with `pin`) or unpinned (without). */
+export interface MessagePinData {
+  conversationId: string;
+  messageId: string;
+  pin: Pin | null;
 }
 
 export interface TypingData {

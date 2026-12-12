@@ -78,6 +78,51 @@ public sealed class ConversationTests(HollowFactory factory) : IClassFixture<Hol
         var oldest = await bob.PageAsync(conversation.Id, $"?limit=2&before={older.Messages[0].Id}");
         Assert.Equal(["message 1"], oldest.Messages.Select(m => m.Content));
         Assert.False(oldest.HasMore);
+        Assert.True(oldest.HasNewer);
+        Assert.False(newest.HasNewer);
+    }
+
+    [Fact]
+    public async Task Messages_page_forwards_and_around_a_message()
+    {
+        using var alice = await factory.CreateUserAsync();
+        using var bob = await factory.CreateUserAsync();
+        var conversation = await alice.OpenDirectAsync(bob);
+        var sent = new List<MessageDto>();
+        for (var i = 1; i <= 7; i++)
+        {
+            sent.Add(await alice.SendAsync(conversation.Id, $"message {i}"));
+        }
+
+        var around = await bob.PageAsync(conversation.Id, $"?limit=4&around={sent[3].Id}");
+        Assert.Equal(["message 2", "message 3", "message 4", "message 5"], around.Messages.Select(m => m.Content));
+        Assert.True(around.HasMore);
+        Assert.True(around.HasNewer);
+
+        var newer = await bob.PageAsync(conversation.Id, $"?limit=1&after={around.Messages[^1].Id}");
+        Assert.Equal(["message 6"], newer.Messages.Select(m => m.Content));
+        Assert.True(newer.HasMore);
+        Assert.True(newer.HasNewer);
+
+        var newest = await bob.PageAsync(conversation.Id, $"?limit=5&after={newer.Messages[0].Id}");
+        Assert.Equal(["message 7"], newest.Messages.Select(m => m.Content));
+        Assert.False(newest.HasNewer);
+
+        var nothingNewer = await bob.PageAsync(conversation.Id, $"?after={sent[^1].Id}");
+        Assert.Empty(nothingNewer.Messages);
+        Assert.True(nothingNewer.HasMore);
+        Assert.False(nothingNewer.HasNewer);
+
+        // A deleted message still works as a place in time.
+        Assert.Equal(HttpStatusCode.NoContent, (await alice.DeleteAsync(sent[0].Id)).StatusCode);
+        var start = await bob.PageAsync(conversation.Id, $"?limit=2&around={sent[0].Id}");
+        Assert.Equal(["message 2"], start.Messages.Select(m => m.Content));
+        Assert.False(start.HasMore);
+        Assert.True(start.HasNewer);
+
+        var both = await bob.Client.GetAsync(
+            new Uri($"/conversations/{conversation.Id}/messages?before={sent[2].Id}&after={sent[1].Id}", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
     }
 
     [Fact]
